@@ -1,0 +1,270 @@
+---
+title: "RML markup language reference"
+description: "RML is RmlUi's HTML-like document format. Learn the document structure, supported elements, attributes, templates, and inline event handlers."
+---
+
+RML (RmlUi Markup Language) is an XHTML 1.0-based document format extended with HTML5 form elements and RmlUi-specific constructs. If you know HTML, RML will feel immediately familiar: it uses the same tag names, attribute conventions, and nesting rules. Unlike a browser, RML files must be well-formed XML — every tag must be closed, attribute values must be quoted, and the root element must be `<rml>`. RmlUi parses RML through its own parser and file interface, so documents can be loaded from the file system, a custom virtual filesystem, or directly from a string in memory.
+
+## Document structure
+
+Every RML document follows a fixed three-layer structure: `<rml>` at the root, `<head>` for metadata and styles, and `<body>` for visible content.
+
+```xml
+<rml>
+<head>
+    <title>My UI Screen</title>
+    <link type="text/rcss" href="base.rcss"/>
+    <style>
+        body {
+            width: 800dp;
+            height: 600dp;
+            margin: auto;
+        }
+        h1 { font-size: 24dp; color: #fff; }
+    </style>
+</head>
+<body>
+    <h1>Welcome</h1>
+    <p>This is an RML document.</p>
+</body>
+</rml>
+```
+
+<Note>
+  RML is case-sensitive and must be valid XML. Self-closing tags require the trailing slash: `<img/>`, `<br/>`, `<input/>`. Forgetting this is the most common parse error when porting from HTML.
+</Note>
+
+The `<body>` element is the document root for layout purposes. All RCSS rules applied to `body` control the document's position and size within the context viewport. Positioning `body` with `margin: auto` horizontally and vertically centres the document on screen.
+
+## Linking stylesheets
+
+External RCSS files are linked from `<head>` using the `<link>` element. Multiple stylesheets are applied in source order; later rules take precedence when specificity is equal.
+
+```xml
+<head>
+    <!-- External RCSS stylesheet -->
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+
+    <!-- Inline styles in <style> -->
+    <style>
+        .highlight { color: #f90; }
+    </style>
+</head>
+```
+
+Paths in `href` are passed to the registered file interface and resolved relative to the document's source URL. Use root-relative paths (starting with `/`) to load assets relative to the base directory configured in your file interface.
+
+## Supported elements
+
+RmlUi supports the following elements. Custom tag names are also supported — any unrecognised tag creates a generic inline element that can be fully styled with RCSS.
+
+<AccordionGroup>
+  <Accordion title="Text and structure">
+    | Element | Description |
+    |---|---|
+    | `h1` – `h6` | Headings. Block display by default via the default stylesheet. |
+    | `p` | Paragraph. Block display. |
+    | `div` | Generic block container. |
+    | `span` | Generic inline container. |
+    | `br` | Line break. |
+    | `em` | Italic emphasis. |
+    | `strong` | Bold emphasis. |
+    | `a` | Hyperlink — fires `click` events; no navigation by default. |
+    | `img` | Image element. Accepts `src` (file path) or `sprite` (sprite sheet name), plus an optional `rect` attribute to crop. |
+  </Accordion>
+  <Accordion title="Forms">
+    | Element | Description |
+    |---|---|
+    | `form` | Container for form controls. Fires `submit` on submission. |
+    | `input` | Supports `type`: `text`, `password`, `checkbox`, `radio`, `range`, `submit`. |
+    | `textarea` | Multi-line text input. Accepts `rows`, `cols`, `placeholder`, `wrap`. |
+    | `select` | Drop-down selector. Contains `<option>` children. |
+    | `button` | Clickable button. Equivalent to `input type="submit"` inside a form. |
+    | `label` | Associates a text label with a form control. |
+  </Accordion>
+  <Accordion title="Tabsets and tables">
+    | Element | Description |
+    |---|---|
+    | `tabset` | Container for a tabbed panel layout. |
+    | `tab` | Individual tab button. Must be a direct child of `tabset`. |
+    | `panel` | Content panel associated with a tab. Must be a direct child of `tabset`. |
+    | `table` | Table container. Styled with `display: table`. |
+    | `tr` | Table row. |
+    | `td` | Table cell. |
+    | `col`, `colgroup` | Column width hints. |
+    | `thead`, `tbody`, `tfoot` | Row groups. |
+  </Accordion>
+  <Accordion title="Progress and handles">
+    | Element | Description |
+    |---|---|
+    | `progress` | Progress or gauge indicator. Use the `value` attribute (0.0–1.0), `direction`, and `start-edge` attributes to control the fill direction. |
+    | `handle` | A draggable element. Attach to a `size_target` attribute naming the element to resize, or a `move_target` attribute naming the element to move. |
+  </Accordion>
+</AccordionGroup>
+
+## Inline event handlers
+
+Any element can respond to events with inline handler attributes. The attribute name is the event name prefixed with `on`, and the value is a string identifier that your C++ `EventListener` dispatch code or script plugin maps to a handler function.
+
+```xml
+<!-- Fires a "click" event handled by the application -->
+<button onclick="start_game">Start Game</button>
+
+<!-- Multiple events on one element -->
+<div onmouseover="hover_item" onmouseout="unhover_item" onclick="select_item">
+    Item
+</div>
+
+<!-- Form submission -->
+<form onsubmit="handle_submit">
+    <input type="text" name="username"/>
+    <input type="submit">Login</input>
+</form>
+
+<!-- Inline range slider -->
+<input type="range" name="volume" min="0" max="100" value="50"
+       onchange="update_volume"/>
+```
+
+<Tip>
+  Inline event handlers are string identifiers, not code. Wire them to C++ callbacks by attaching an `EventListener` to the document root that dispatches based on the event's parameters, or use a scripting plugin such as Lua.
+</Tip>
+
+The capture phase can be targeted in RML by appending `capture` to the event name: `oncaptureclick`. This registers the listener on the capture phase, which fires before the bubble phase.
+
+## Data binding attributes
+
+RmlUi includes a model-view-controller data binding system. Bind a C++ data model to a subtree of elements by setting the `data-model` attribute on a containing element. Child elements can then read and write model variables using `data-*` attributes and `{{ }}` text interpolation.
+
+```xml
+<body data-model="game">
+    <!-- Conditional display -->
+    <div data-if="show_hud">
+        <!-- Text interpolation -->
+        <p>Score: {{ score }}</p>
+        <p>Player: {{ player_name }}</p>
+    </div>
+
+    <!-- Repeat for each item in a list -->
+    <ul>
+        <li data-for="item : inventory">{{ item.name }}</li>
+    </ul>
+
+    <!-- Two-way binding: writes back to the model on change -->
+    <input type="text" data-value="username"/>
+</body>
+```
+
+| Attribute | Purpose |
+|---|---|
+| `data-model="name"` | Declares the root of a data model named `name`. |
+| `data-if="expr"` | Shows the element only when `expr` is truthy. |
+| `data-for="item : list"` | Repeats the element for each entry in `list`. |
+| `data-value="var"` | Two-way binds an input's value to the model variable `var`. |
+| `{{ expr }}` | Text node interpolation — replaced with the evaluated expression. |
+
+<Note>
+  The data model must be created in C++ with `context->CreateDataModel("game")` and variables bound before or after loading the document. See the [data bindings guide](/guides/data-bindings) for a complete walkthrough.
+</Note>
+
+## Templates
+
+Templates let you define reusable document skeletons. A template file uses the `<template>` root element instead of `<rml>`, and marks a content insertion point with the `<body>` tag.
+
+```xml
+<!-- assets/window.rml — template file -->
+<template>
+<head>
+    <link type="text/rcss" href="window.rcss"/>
+</head>
+<body>
+    <div id="title_bar"><span/></div>
+    <div id="content">
+        <!-- Child document content is injected here -->
+    </div>
+</body>
+</template>
+```
+
+Reference a template from a document with `<body template="...">`:
+
+```xml
+<rml>
+<head>
+    <link type="text/template" href="assets/window.rml"/>
+    <title>Settings</title>
+</head>
+<body template="window">
+    <!-- This content replaces the template's <body> content -->
+    <h1>Settings</h1>
+    <p>Configure your preferences below.</p>
+</body>
+</rml>
+```
+
+<Note>
+  Templates are merged at load time. The template's `<head>` is merged with the document's `<head>`, and the document's `<body>` content replaces the template's body. See the [templates guide](/guides/templates-and-sprites) for advanced usage.
+</Note>
+
+## Complete example document
+
+The following is a self-contained RML document that demonstrates the most common patterns — stylesheet linking, inline styles, form controls, inline event handlers, and data binding.
+
+```xml
+<rml>
+<head>
+    <title>Character Select</title>
+    <link type="text/rcss" href="/assets/rml.rcss"/>
+    <link type="text/rcss" href="character_select.rcss"/>
+    <style>
+        body {
+            width: 600dp;
+            height: 400dp;
+            margin: auto;
+            font-family: LatoLatin;
+            font-size: 15dp;
+            color: #eee;
+        }
+        h1 { font-size: 22dp; margin-bottom: 0.5em; }
+        .row { margin: 8dp 0; }
+    </style>
+</head>
+<body data-model="character">
+    <h1>Choose your character</h1>
+
+    <!-- Inline event handler on a div -->
+    <div class="row" onclick="random_character">
+        <button>Randomise</button>
+    </div>
+
+    <!-- Data-bound text display -->
+    <div class="row">
+        <p>Selected: {{ character_name }}</p>
+    </div>
+
+    <!-- Two-way bound text input -->
+    <div class="row">
+        <label>Name: <input type="text" data-value="character_name"/></label>
+    </div>
+
+    <!-- Form with submit handler -->
+    <form onsubmit="confirm_selection">
+        <div class="row">
+            <label>
+                <input type="radio" name="class" value="warrior" checked/> Warrior
+            </label>
+            <label>
+                <input type="radio" name="class" value="mage"/> Mage
+            </label>
+            <label>
+                <input type="radio" name="class" value="rogue"/> Rogue
+            </label>
+        </div>
+        <div class="row">
+            <input type="submit">Confirm</input>
+        </div>
+    </form>
+</body>
+</rml>
+```

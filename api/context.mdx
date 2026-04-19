@@ -1,0 +1,729 @@
+---
+title: 'Context API reference'
+description: 'Complete reference for the Rml::Context class — create and manage rendering contexts, process input, load documents, and bind data models.'
+---
+
+`Rml::Context` is the top-level container for a set of RML documents. It owns the document tree, processes input events, and drives update and render loops. Multiple contexts can exist simultaneously, each with its own dimensions and render interface.
+
+Create a context with `Rml::CreateContext()` and destroy it with `Rml::RemoveContext()`.
+
+---
+
+## Lifecycle
+
+### `GetName`
+
+Returns the name the context was created with.
+
+<ResponseField name="return" type="const String&">
+  The context's name.
+</ResponseField>
+
+---
+
+### `SetDimensions`
+
+Updates the dimensions of the context. Call this when the window or viewport is resized.
+
+<ParamField path="dimensions" type="Vector2i" required>
+  New width and height in pixels.
+</ParamField>
+
+---
+
+### `GetDimensions`
+
+Returns the current context dimensions.
+
+<ResponseField name="return" type="Vector2i">
+  Current width and height in pixels.
+</ResponseField>
+
+---
+
+### `SetDensityIndependentPixelRatio`
+
+Sets the ratio of the `dp` unit to the `px` unit, used for high-DPI / retina displays.
+
+<ParamField path="dp_ratio" type="float" required>
+  Density-independent pixel ratio (e.g. `2.0` for a 2× display).
+</ParamField>
+
+---
+
+### `GetDensityIndependentPixelRatio`
+
+Returns the current dp-to-px ratio.
+
+<ResponseField name="return" type="float">
+  The current density-independent pixel ratio.
+</ResponseField>
+
+---
+
+## Update and render
+
+### `Update`
+
+Processes all pending layout, style, and animation updates for every document in the context. Must be called **before** `Render()`, and after any elements have been added, removed, or modified.
+
+<ResponseField name="return" type="bool">
+  `true` on success.
+</ResponseField>
+
+---
+
+### `Render`
+
+Renders all visible elements in every document. Must be called after `Update()`.
+
+<ResponseField name="return" type="bool">
+  `true` on success.
+</ResponseField>
+
+---
+
+## Documents
+
+### `CreateDocument`
+
+Creates a new, empty document and adds it to the context.
+
+<ParamField path="instancer_name" type="const String&" default="&quot;body&quot;">
+  Name of the element instancer used to create the document's root element.
+</ParamField>
+
+<ResponseField name="return" type="ElementDocument*">
+  The new document, or `nullptr` if creation failed.
+</ResponseField>
+
+---
+
+### `LoadDocument` (from path)
+
+Loads an RML document from the file system.
+
+<ParamField path="document_path" type="const String&" required>
+  Path to the `.rml` file. Passed directly to the file interface — the default file interface accepts absolute and working-directory-relative paths.
+</ParamField>
+
+<ResponseField name="return" type="ElementDocument*">
+  The loaded document, or `nullptr` on failure.
+</ResponseField>
+
+```cpp
+Rml::ElementDocument* doc = ctx->LoadDocument("assets/main_menu.rml");
+doc->Show();
+```
+
+---
+
+### `LoadDocument` (from stream)
+
+Loads an RML document from an already-opened `Stream`.
+
+<ParamField path="document_stream" type="Stream*" required>
+  An open stream positioned at the start of the RML data.
+</ParamField>
+
+<ResponseField name="return" type="ElementDocument*">
+  The loaded document, or `nullptr` on failure.
+</ResponseField>
+
+---
+
+### `LoadDocumentFromMemory`
+
+Parses an RML string directly into a new document.
+
+<ParamField path="document_rml" type="const String&" required>
+  A UTF-8 string containing the full RML source.
+</ParamField>
+
+<ParamField path="source_url" type="const String&" default="&quot;[document from memory]&quot;">
+  Optional label used to identify this document in log messages and as its source URL.
+</ParamField>
+
+<ResponseField name="return" type="ElementDocument*">
+  The new document, or `nullptr` on failure.
+</ResponseField>
+
+---
+
+### `UnloadDocument`
+
+Unloads a specific document. The document is destroyed on the next call to `Update()`.
+
+<ParamField path="document" type="ElementDocument*" required>
+  The document to unload.
+</ParamField>
+
+---
+
+### `UnloadAllDocuments`
+
+Unloads all documents in the context. Destruction is deferred until the next `Update()`.
+
+---
+
+### `GetDocument` (by id)
+
+Finds the first document in the context whose root element has the given id.
+
+<ParamField path="id" type="const String&" required>
+  The element id to search for.
+</ParamField>
+
+<ResponseField name="return" type="ElementDocument*">
+  The matching document, or `nullptr` if not found.
+</ResponseField>
+
+---
+
+### `GetDocument` (by index)
+
+Returns a document by its position in the document stack.
+
+<ParamField path="index" type="int" required>
+  Zero-based index into the document list.
+</ParamField>
+
+<ResponseField name="return" type="ElementDocument*">
+  The document at that index, or `nullptr` for an invalid index.
+</ResponseField>
+
+---
+
+### `GetNumDocuments`
+
+Returns the number of documents currently loaded in the context.
+
+<ResponseField name="return" type="int">
+  Document count.
+</ResponseField>
+
+---
+
+## Focus and stacking
+
+### `PullDocumentToFront`
+
+Moves a document to the top of the rendering stack so it appears in front of all other documents.
+
+<ParamField path="document" type="ElementDocument*" required>
+  The document to bring to the front.
+</ParamField>
+
+---
+
+### `PushDocumentToBack`
+
+Moves a document to the bottom of the rendering stack.
+
+<ParamField path="document" type="ElementDocument*" required>
+  The document to send to the back.
+</ParamField>
+
+---
+
+### `UnfocusDocument`
+
+Removes a document from the focus history and restores focus to the previously focused document.
+
+<ParamField path="document" type="ElementDocument*" required>
+  The document to unfocus.
+</ParamField>
+
+---
+
+## Element queries
+
+### `GetHoverElement`
+
+Returns the element currently under the mouse cursor.
+
+<ResponseField name="return" type="Element*">
+  The hovered element, or `nullptr` if no element is hovered.
+</ResponseField>
+
+---
+
+### `GetFocusElement`
+
+Returns the element that currently holds keyboard input focus.
+
+<ResponseField name="return" type="Element*">
+  The focused element, or `nullptr` if nothing is focused.
+</ResponseField>
+
+---
+
+### `GetRootElement`
+
+Returns the root element that contains all documents.
+
+<ResponseField name="return" type="Element*">
+  The context's root element.
+</ResponseField>
+
+---
+
+### `GetElementAtPoint`
+
+Returns the deepest element under the given screen-space point.
+
+<ParamField path="point" type="Vector2f" required>
+  Screen coordinates to test.
+</ParamField>
+
+<ParamField path="ignore_element" type="const Element*">
+  Optional element (and its descendants) to exclude from the hit test.
+</ParamField>
+
+<ParamField path="element" type="Element*">
+  Used internally for recursion. Pass `nullptr` or omit.
+</ParamField>
+
+<ResponseField name="return" type="Element*">
+  The element at the point, or `nullptr` if nothing is there.
+</ResponseField>
+
+---
+
+## Themes
+
+### `ActivateTheme`
+
+Activates or deactivates a named media theme. Themes can be referenced in RCSS media queries to conditionally apply styles.
+
+<ParamField path="theme_name" type="const String&" required>
+  Name of the theme to toggle.
+</ParamField>
+
+<ParamField path="activate" type="bool" required>
+  `true` to activate, `false` to deactivate.
+</ParamField>
+
+---
+
+### `IsThemeActive`
+
+Checks whether a named theme is currently active.
+
+<ParamField path="theme_name" type="const String&" required>
+  Name of the theme to check.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if the theme is active.
+</ResponseField>
+
+---
+
+## Input processing
+
+All `Process*` methods return a value indicating whether the event passed through without being consumed by an element.
+
+### `ProcessKeyDown`
+
+Sends a key-press event into the context.
+
+<ParamField path="key_identifier" type="Input::KeyIdentifier" required>
+  The key that was pressed.
+</ParamField>
+
+<ParamField path="key_modifier_state" type="int" required>
+  Bitfield of active modifiers — OR together values from `Input::KeyModifier`.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if the event was not consumed by any element.
+</ResponseField>
+
+---
+
+### `ProcessKeyUp`
+
+Sends a key-release event into the context.
+
+<ParamField path="key_identifier" type="Input::KeyIdentifier" required>
+  The key that was released.
+</ParamField>
+
+<ParamField path="key_modifier_state" type="int" required>
+  Bitfield of active modifiers.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if the event was not consumed.
+</ResponseField>
+
+---
+
+### `ProcessTextInput` (Unicode character)
+
+Sends a single Unicode code point as text input.
+
+<ParamField path="character" type="Character" required>
+  The Unicode code point to inject.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if the event was not consumed.
+</ResponseField>
+
+---
+
+### `ProcessTextInput` (ASCII character)
+
+Sends a single ASCII character as text input.
+
+<ParamField path="character" type="char" required>
+  The ASCII character to inject.
+</ParamField>
+
+---
+
+### `ProcessTextInput` (string)
+
+Sends a UTF-8 string as text input.
+
+<ParamField path="string" type="const String&" required>
+  The UTF-8 string to inject.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if the event was not consumed.
+</ResponseField>
+
+---
+
+### `ProcessMouseMove`
+
+Sends a mouse-move event. Returns `false` while the mouse is interacting with an element.
+
+<ParamField path="x" type="int" required>
+  X coordinate of the cursor in window (client-area) coordinates.
+</ParamField>
+
+<ParamField path="y" type="int" required>
+  Y coordinate of the cursor in window (client-area) coordinates.
+</ParamField>
+
+<ParamField path="key_modifier_state" type="int" required>
+  Bitfield of active modifiers.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if the mouse is not interacting with any element (see `IsMouseInteracting`).
+</ResponseField>
+
+---
+
+### `ProcessMouseButtonDown`
+
+Sends a mouse-button-press event.
+
+<ParamField path="button_index" type="int" required>
+  Button index: `0` = left, `1` = right, `2` = middle.
+</ParamField>
+
+<ParamField path="key_modifier_state" type="int" required>
+  Bitfield of active modifiers.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if the mouse is not interacting with any element.
+</ResponseField>
+
+---
+
+### `ProcessMouseButtonUp`
+
+Sends a mouse-button-release event.
+
+<ParamField path="button_index" type="int" required>
+  Button index: `0` = left, `1` = right, `2` = middle.
+</ParamField>
+
+<ParamField path="key_modifier_state" type="int" required>
+  Bitfield of active modifiers.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if the mouse is not interacting with any element.
+</ResponseField>
+
+---
+
+### `ProcessMouseWheel` (scalar)
+
+<Warning>
+  Deprecated. Use the `Vector2f` overload instead.
+</Warning>
+
+<ParamField path="wheel_delta" type="float" required>
+  Scroll delta for the primary scroll axis.
+</ParamField>
+
+<ParamField path="key_modifier_state" type="int" required>
+  Bitfield of active modifiers.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if the event was not consumed.
+</ResponseField>
+
+---
+
+### `ProcessMouseWheel` (2D)
+
+Sends a scroll event and scrolls the document unless the event is stopped.
+
+<ParamField path="wheel_delta" type="Vector2f" required>
+  2D scroll delta. Positive values scroll right and down.
+</ParamField>
+
+<ParamField path="key_modifier_state" type="int" required>
+  Bitfield of active modifiers.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if the event was not consumed.
+</ResponseField>
+
+---
+
+### `ProcessMouseLeave`
+
+Notifies the context that the cursor has left the window. Clears hover state on all elements.
+
+<ResponseField name="return" type="bool">
+  `true` if the mouse is not interacting with any element.
+</ResponseField>
+
+<Note>
+  The mouse is considered active again after the next call to `ProcessMouseMove()`.
+</Note>
+
+---
+
+### `ProcessTouchStart`
+
+Processes the start of one or more touch contacts.
+
+<ParamField path="touches" type="const TouchList&" required>
+  List of new touch points.
+</ParamField>
+
+<ParamField path="key_modifier_state" type="int" required>
+  Bitfield of active modifiers.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if no touch points are interacting with any elements.
+</ResponseField>
+
+---
+
+### `ProcessTouchMove`
+
+Processes movement of one or more touch contacts.
+
+<ParamField path="touches" type="const TouchList&" required>
+  List of moved touch points.
+</ParamField>
+
+<ParamField path="key_modifier_state" type="int" required>
+  Bitfield of active modifiers.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if no touch points are interacting with any elements.
+</ResponseField>
+
+---
+
+### `ProcessTouchEnd`
+
+Processes the release of one or more touch contacts.
+
+<ParamField path="touches" type="const TouchList&" required>
+  List of released touch points.
+</ParamField>
+
+<ParamField path="key_modifier_state" type="int" required>
+  Bitfield of active modifiers.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if no touch points are interacting with any elements.
+</ResponseField>
+
+---
+
+### `ProcessTouchCancel`
+
+Cancels one or more touch contacts (e.g. when a gesture is interrupted by the OS).
+
+<ParamField path="touches" type="const TouchList&" required>
+  List of cancelled touch points.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if no touch points are interacting with any elements.
+</ResponseField>
+
+---
+
+### `IsMouseInteracting`
+
+Returns whether the mouse is currently hovering over or has activated an element. Use this to decide whether to pass a mouse event to your game/application or to RmlUi.
+
+<ResponseField name="return" type="bool">
+  `true` if the mouse is interacting with an element.
+</ResponseField>
+
+---
+
+## Scrolling
+
+### `SetDefaultScrollBehavior`
+
+Controls whether mouse-wheel and scrollbar interactions use smooth or instant scrolling.
+
+<ParamField path="scroll_behavior" type="ScrollBehavior" required>
+  `ScrollBehavior::Smooth` or `ScrollBehavior::Instant`.
+</ParamField>
+
+<ParamField path="speed_factor" type="float" required>
+  Multiplier applied to the smooth-scroll speed. Must be strictly positive. Defaults to `1.0`.
+</ParamField>
+
+---
+
+## Data models
+
+### `CreateDataModel`
+
+Creates a new data model and returns a constructor for binding variables.
+
+<ParamField path="name" type="const String&" required>
+  Unique name for the model. Elements bind to it via `data-model="name"`.
+</ParamField>
+
+<ParamField path="data_type_register" type="DataTypeRegister*">
+  Custom type register, or `nullptr` to use the context's default register.
+</ParamField>
+
+<ParamField path="allow_missing_variables" type="bool" default="false">
+  When `true`, views that reference unbound variables produce default values silently until the variable is bound and dirtied.
+</ParamField>
+
+<ResponseField name="return" type="DataModelConstructor">
+  A constructor object for the model, or an empty constructor if creation failed.
+</ResponseField>
+
+---
+
+### `GetDataModel`
+
+Retrieves the constructor for an existing data model so you can add more bindings.
+
+<ParamField path="name" type="const String&" required>
+  Name of the data model to retrieve.
+</ParamField>
+
+<ResponseField name="return" type="DataModelConstructor">
+  The constructor, or an empty constructor if no model was found.
+</ResponseField>
+
+---
+
+### `GetDataModels`
+
+Returns all data models registered with this context.
+
+<ResponseField name="return" type="UnorderedMap&lt;String, DataModelConstructor&gt;">
+  Map of model name to constructor.
+</ResponseField>
+
+---
+
+### `RemoveDataModel`
+
+Removes a data model, including all its views, controllers, and variable bindings.
+
+<ParamField path="name" type="const String&" required>
+  Name of the model to remove.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if the model was found and removed.
+</ResponseField>
+
+<Warning>
+  Invalidates all `DataModelConstructor` and handle objects pointing to this model.
+</Warning>
+
+---
+
+## On-demand rendering
+
+These methods let you implement power-efficient rendering by sleeping when the UI is idle.
+
+### `RequestNextUpdate`
+
+Informs the context that an update is needed within the given delay. The context stores the shortest requested delay.
+
+<ParamField path="delay" type="double" required>
+  Maximum seconds until `Update()` should next be called.
+</ParamField>
+
+---
+
+### `GetNextUpdateDelay`
+
+Returns how long the application can wait before calling `Update()` again.
+
+<ResponseField name="return" type="double">
+  Seconds until the next required update. Returns infinity when updates are only needed on user input, and `0` when an animation is playing and you should render as fast as possible.
+</ResponseField>
+
+---
+
+## Event listeners
+
+### `AddEventListener`
+
+Adds an event listener to the context's root element, which receives events that bubble up from all documents.
+
+<ParamField path="event" type="const String&" required>
+  The event type to listen for (e.g. `"click"`).
+</ParamField>
+
+<ParamField path="listener" type="EventListener*" required>
+  The listener to attach.
+</ParamField>
+
+<ParamField path="in_capture_phase" type="bool" default="false">
+  `true` to listen during the capture phase, `false` for the bubble phase.
+</ParamField>
+
+---
+
+### `RemoveEventListener`
+
+Removes a previously added event listener from the context's root element.
+
+<ParamField path="event" type="const String&" required>
+  The event type to detach from.
+</ParamField>
+
+<ParamField path="listener" type="EventListener*" required>
+  The listener to detach.
+</ParamField>
+
+<ParamField path="in_capture_phase" type="bool" default="false">
+  Must match the value used when the listener was added.
+</ParamField>

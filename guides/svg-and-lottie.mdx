@@ -1,0 +1,192 @@
+---
+title: "SVG and Lottie animations in RmlUi"
+description: "Add scalable vector graphics and Lottie animations to your RmlUi documents using the optional SVG and Lottie plugins and their dedicated elements."
+---
+
+RmlUi ships two optional plugins for vector and animated content: the **SVG plugin** renders scalable vector graphics at any resolution using the [lunasvg](https://github.com/sammycage/lunasvg) library, and the **Lottie plugin** plays Lottie animations (Adobe After Effects exports) using the [rlottie](https://github.com/Samsung/rlottie) library. Both plugins are disabled by default and must be enabled explicitly at CMake configure time.
+
+<Note>
+  Both plugins have mandatory third-party dependencies. You must have **lunasvg** available for the SVG plugin and **rlottie** available for the Lottie plugin. When using vcpkg, install them with `vcpkg install lunasvg rlottie`.
+</Note>
+
+## SVG plugin
+
+The SVG plugin adds an `<img>` element capable of loading `.svg` files and re-rasterizing them at the correct resolution when the element is resized.
+
+### Enabling the plugin
+
+```bash
+cmake -B Build -S . -DRMLUI_SVG_PLUGIN=ON
+```
+
+Link the plugin library in your `CMakeLists.txt`:
+
+```cmake
+target_link_libraries(my_app PRIVATE RmlUi::Core RmlUi::SVG)
+```
+
+The SVG plugin registers itself automatically when it is linked. No explicit initialisation call is needed — just link `RmlUi::SVG` and call `Rml::Initialise()` as normal.
+
+```cpp
+#include <RmlUi/Core.h>
+
+int main()
+{
+    Rml::SetRenderInterface(&my_render_interface);
+    Rml::SetSystemInterface(&my_system_interface);
+    Rml::Initialise(); // SVG plugin is automatically active when RmlUi::SVG is linked
+    // ...
+}
+```
+
+### Using SVG images in RML
+
+Reference an `.svg` file with the `src` attribute on an `<img>` element exactly as you would a raster image:
+
+```html
+<rml>
+<head>
+    <title>SVG example</title>
+    <style>
+        img { width: 64dp; height: 64dp; }
+        .large { width: 256dp; height: 256dp; }
+    </style>
+</head>
+<body>
+    <!-- Scalar icon at 64×64 dp -->
+    <img src="assets/icons/settings.svg" />
+
+    <!-- Same file scaled up — re-rasterized at the new size -->
+    <img class="large" src="assets/icons/settings.svg" />
+</body>
+</rml>
+```
+
+The plugin re-rasterizes the SVG whenever the element is resized, so the image remains sharp at any dp-ratio or zoom level.
+
+### Inline SVG
+
+The `<img>` element also accepts inline SVG XML as its inner content:
+
+```html
+<img>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" fill="#2563EB" />
+    </svg>
+</img>
+```
+
+<Tip>
+  Use SVG for icons, logos, and UI chrome where sharpness at all DPI settings matters. Because the plugin re-rasterizes on resize, prefer small SVG files with simple paths to keep rasterization time low.
+</Tip>
+
+## Lottie plugin
+
+The Lottie plugin adds a `<lottie>` element that plays Lottie JSON animations exported from Adobe After Effects (or tools such as LottieFiles).
+
+### Enabling the plugin
+
+```bash
+cmake -B Build -S . -DRMLUI_LOTTIE_PLUGIN=ON
+```
+
+Link the plugin library:
+
+```cmake
+target_link_libraries(my_app PRIVATE RmlUi::Core RmlUi::Lottie)
+```
+
+Like the SVG plugin, the Lottie plugin registers itself automatically when linked. No explicit initialisation call is required.
+
+```cpp
+#include <RmlUi/Core.h>
+
+int main()
+{
+    Rml::SetRenderInterface(&my_render_interface);
+    Rml::SetSystemInterface(&my_system_interface);
+    Rml::Initialise(); // Lottie plugin is automatically active when RmlUi::Lottie is linked
+    // ...
+}
+```
+
+### Using Lottie animations in RML
+
+Use the `<lottie>` element and point `src` at a Lottie JSON file:
+
+```html
+<rml>
+<head>
+    <title>Lottie example</title>
+    <style>
+        lottie {
+            width: 200dp;
+            height: 200dp;
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <!-- Animation loops automatically -->
+    <lottie src="assets/animations/loading_spinner.json" />
+
+    <!-- Animation plays once, then holds on the last frame -->
+    <lottie id="success" src="assets/animations/checkmark.json" />
+</body>
+</rml>
+```
+
+The animation plays automatically and loops by default. The element updates each frame via `OnUpdate` and re-rasterizes when its rendered size changes.
+
+### Controlling animations from C++
+
+Access the `ElementLottie` type to control playback:
+
+```cpp
+#include <RmlUi/Lottie/ElementLottie.h>
+
+// Retrieve the element from the document.
+Rml::Element* el = document->GetElementById("success");
+auto* lottie = rmlui_dynamic_cast<Rml::ElementLottie*>(el);
+
+if (lottie)
+{
+    // Trigger a deferred source load (normally automatic during layout).
+    lottie->EnsureSourceLoaded();
+}
+```
+
+## CMake setup
+
+<CodeGroup>
+
+```bash SVG plugin only
+cmake -B Build -S . \
+    -DRMLUI_SVG_PLUGIN=ON \
+    -DCMAKE_TOOLCHAIN_FILE="<path-to-vcpkg>/scripts/buildsystems/vcpkg.cmake"
+```
+
+```bash Lottie plugin only
+cmake -B Build -S . \
+    -DRMLUI_LOTTIE_PLUGIN=ON \
+    -DCMAKE_TOOLCHAIN_FILE="<path-to-vcpkg>/scripts/buildsystems/vcpkg.cmake"
+```
+
+```bash Both plugins
+cmake -B Build -S . \
+    -DRMLUI_SVG_PLUGIN=ON \
+    -DRMLUI_LOTTIE_PLUGIN=ON \
+    -DCMAKE_TOOLCHAIN_FILE="<path-to-vcpkg>/scripts/buildsystems/vcpkg.cmake"
+```
+
+</CodeGroup>
+
+Install the required vcpkg dependencies for whichever plugins you enable:
+
+```bash
+# SVG plugin dependency
+vcpkg install lunasvg
+
+# Lottie plugin dependency
+vcpkg install rlottie
+```

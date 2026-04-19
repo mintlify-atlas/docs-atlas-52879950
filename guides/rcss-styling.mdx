@@ -1,0 +1,472 @@
+---
+title: "RCSS styling reference"
+description: "RCSS is RmlUi's CSS-like style sheet language. Covers selectors, properties, units, flexbox, animations, transforms, and RmlUi-specific extensions."
+---
+
+RCSS (RmlUi Cascading Style Sheets) is RmlUi's styling language, based on CSS 2.1 with selected CSS 3 features added. If you have written CSS for the web, RCSS will feel familiar: it uses the same property names, value syntax, selector model, and cascade rules. RmlUi does not aim for full specification compliance, so some CSS features are absent or behave slightly differently — document your styles specifically for RmlUi rather than expecting a web browser to render them identically.
+
+## Selectors
+
+RCSS supports the standard CSS selector model. Specificity is calculated identically to CSS.
+
+<AccordionGroup>
+  <Accordion title="Basic selectors">
+    | Selector | Example | Matches |
+    |---|---|---|
+    | Element | `div` | All `<div>` elements |
+    | Class | `.title` | Elements with `class="title"` |
+    | ID | `#hud` | The element with `id="hud"` |
+    | Universal | `*` | All elements |
+    | Multiple | `h1, h2, h3` | Any of the listed elements |
+
+    ```css
+    /* Element */
+    button { font-size: 14dp; }
+
+    /* Class */
+    .panel { background-color: #222; }
+
+    /* ID */
+    #score { color: #ff0; }
+
+    /* Combined */
+    input.text:focus-visible { border: 1dp #4af; }
+    ```
+  </Accordion>
+  <Accordion title="Pseudo-classes">
+    | Pseudo-class | Fires when |
+    |---|---|
+    | `:hover` | Mouse cursor is over the element |
+    | `:active` | Element is being pressed |
+    | `:focus` | Element has keyboard focus |
+    | `:focus-visible` | Element has focus and it should be visually indicated |
+    | `:checked` | `input[type=checkbox/radio]` or `option` is selected |
+    | `:selected` | An `option` inside an open `select` is highlighted |
+    | `:disabled` | Form element has the `disabled` attribute |
+    | `:empty` | Element has no child nodes |
+    | `:placeholder-shown` | Input is displaying placeholder text |
+    | `:nth-child(n)` | nth child (supports `even`, `odd`, and `An+B` expressions) |
+    | `:first-child` | First child of its parent |
+    | `:last-child` | Last child of its parent |
+
+    ```css
+    button:hover        { image-color: #ffd; }
+    button:active       { image-color: #cc0; }
+    input.radio:checked { decorator: image(radio-checked); }
+
+    /* Style every other row */
+    tr:nth-child(even)  { background-color: #ffffff20; }
+    ```
+  </Accordion>
+  <Accordion title="Combinators">
+    | Combinator | Symbol | Example | Matches |
+    |---|---|---|---|
+    | Descendant | space | `div p` | `<p>` anywhere inside `<div>` |
+    | Child | `>` | `div > p` | `<p>` that is a direct child of `<div>` |
+    | Adjacent sibling | `+` | `label + input` | `<input>` immediately after `<label>` |
+    | General sibling | `~` | `h1 ~ p` | Any `<p>` that follows an `<h1>` in the same parent |
+
+    ```css
+    /* Descendant */
+    form input.text { color: #333; }
+
+    /* Direct child */
+    tabset > tab { display: inline-block; }
+
+    /* Adjacent sibling — style the bar that follows a focused track */
+    input.range slidertrack:hover + sliderbar { image-color: #cc0; }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Units
+
+RCSS supports the standard CSS units plus the `dp` unit that is unique to RmlUi.
+
+| Unit | Description |
+|---|---|
+| `px` | Device pixels. |
+| `em` | Relative to the element's computed `font-size`. |
+| `rem` | Relative to the root element's `font-size`. |
+| `dp` | Density-independent pixels — scaled by the context's dp-ratio. |
+| `%` | Percentage of the containing block's dimension. |
+| `vw` | 1% of the context viewport width. |
+| `vh` | 1% of the context viewport height. |
+| `deg`, `rad` | Angle values for transforms. |
+
+### The `dp` unit
+
+`dp` is the most important RmlUi-specific unit. One `dp` equals one pixel when the context's density-independent pixel ratio is 1.0. On a HiDPI display you set the ratio to the display scale factor, and all `dp` values are automatically scaled up:
+
+```cpp
+// On a 2× HiDPI display, 1 dp = 2 physical pixels.
+context->SetDensityIndependentPixelRatio(2.0f);
+```
+
+```css
+/* Lay out with dp — the UI scales correctly on any display density. */
+button {
+    width: 159dp;
+    height: 33dp;
+    font-size: 16dp;
+    border-radius: 4dp;
+}
+```
+
+<Tip>
+  Use `dp` for all sizes in production UIs. Reserve `px` for cases where you explicitly need an unscaled pixel measurement (for example, a 1 px border that should remain hair-thin on all displays).
+</Tip>
+
+## Box model properties
+
+RCSS uses the CSS box model. The `box-sizing` property controls whether `width` and `height` include padding and border.
+
+```css
+.panel {
+    /* Content-box sizing: width/height apply to the content area only (default) */
+    box-sizing: content-box;
+    width: 400dp;
+    height: 300dp;
+
+    /* Padding adds space inside the border */
+    padding: 20dp 15dp;            /* shorthand: top/bottom left/right */
+    padding-top: 10dp;
+
+    /* Border */
+    border: 2dp solid #555;
+    border-radius: 6dp;
+
+    /* Margin adds space outside the border */
+    margin: 10dp auto;             /* vertically 10dp, horizontally centred */
+
+    /* Border-box: width/height include padding and border */
+    box-sizing: border-box;
+}
+```
+
+## Layout
+
+RCSS supports block, inline, inline-block, flexbox, and table layout modes through the `display` property.
+
+```css
+/* Block — full-width, stacks vertically */
+div { display: block; }
+
+/* Inline — flows with surrounding text */
+span { display: inline; }
+
+/* Inline-block — inline position, block-like box */
+button { display: inline-block; }
+
+/* None — removes element from layout and rendering */
+.hidden { display: none; }
+```
+
+### Positioning
+
+```css
+.window {
+    position: absolute;
+    top: 50dp;
+    left: 100dp;
+}
+
+.overlay {
+    position: fixed;    /* fixed relative to the context viewport */
+    top: 0;
+    right: 0;
+    width: 200dp;
+}
+
+.relative-child {
+    position: relative;
+    top: 5dp;           /* offset from its normal position */
+}
+```
+
+### Flexbox
+
+RCSS implements the CSS Flexible Box model. Use `display: flex` to enable it.
+
+```css
+.toolbar {
+    display: flex;
+    flex-direction: row;          /* row | column */
+    flex-wrap: wrap;              /* nowrap | wrap | wrap-reverse */
+    justify-content: space-between; /* main axis alignment */
+    align-items: center;          /* cross axis alignment */
+    gap: 8dp;
+}
+
+.toolbar > button {
+    flex: 0 0 auto;               /* don't grow or shrink */
+}
+
+.toolbar > .spacer {
+    flex: 1 1 auto;               /* fill remaining space */
+}
+```
+
+## Typography
+
+```css
+body {
+    font-family: LatoLatin;       /* must match a loaded font face */
+    font-size: 15dp;
+    font-weight: normal;          /* normal | bold | 100–900 */
+    font-style: normal;           /* normal | italic */
+    color: #eeeeee;
+}
+
+h1 {
+    font-size: 24dp;
+    font-weight: bold;
+    letter-spacing: 1dp;
+}
+
+p {
+    text-align: left;             /* left | right | center | justify */
+    line-height: 1.4;             /* unitless multiplier of font-size */
+    text-decoration: none;        /* none | underline */
+    white-space: pre-wrap;        /* preserve whitespace and wrap */
+}
+```
+
+## Transforms
+
+The `transform` property applies 2D and 3D transformations. RCSS supports the same transform functions as CSS.
+
+```css
+.rotated {
+    transform: rotate(45deg);
+}
+
+.scaled-translate {
+    transform: translate(50dp, 20dp) scale(1.2);
+}
+
+.cube-face {
+    transform: rotateY(90deg) translateZ(50dp);
+}
+
+/* 3D perspective context */
+.scene {
+    perspective: 500dp;
+}
+
+/* Keyframe animation using transforms */
+@keyframes spin {
+    from { transform: rotate3d(1, -1, 0.3, 0deg); }
+    to   { transform: rotate3d(1, -1, 0.3, 360deg); }
+}
+
+.spinner {
+    animation: 3s spin infinite back-in-out;
+}
+```
+
+Supported transform functions:
+
+| Function | Description |
+|---|---|
+| `translate(x, y)` | Move by `x` and `y`. |
+| `translateX(x)`, `translateY(y)`, `translateZ(z)` | Move along one axis. |
+| `translate3d(x, y, z)` | Move in 3D space. |
+| `rotate(angle)` | Rotate around the Z axis. |
+| `rotateX(angle)`, `rotateY(angle)`, `rotateZ(angle)` | Rotate around one axis. |
+| `rotate3d(x, y, z, angle)` | Rotate around an arbitrary axis. |
+| `scale(x, y)` | Scale uniformly or non-uniformly. |
+| `scaleX(x)`, `scaleY(y)`, `scaleZ(z)` | Scale along one axis. |
+| `skew(ax, ay)` | Skew along both axes. |
+| `skewX(angle)`, `skewY(angle)` | Skew along one axis. |
+| `matrix(…)` | 2D matrix transform (six values). |
+| `matrix3d(…)` | Full 4×4 3D matrix transform (sixteen values). |
+| `perspective(d)` | Apply perspective projection on this element. |
+
+## Animations and transitions
+
+RCSS animations are declared with `@keyframes` and applied with the `animation` property. Transitions animate a property between two states defined by selector changes (such as `:hover`).
+
+```css
+/* Transition: animate opacity and image-color when hovering */
+.card {
+    opacity: 0.8;
+    transition: opacity 0.2s, image-color 0.3s quadratic-out;
+}
+.card:hover {
+    opacity: 1.0;
+    image-color: #ffd;
+}
+
+/* Animation: continuously spin an element */
+@keyframes pulse {
+    0%   { transform: scale(1.0); }
+    50%  { transform: scale(1.1); }
+    100% { transform: scale(1.0); }
+}
+.pulsing {
+    animation: 1.2s pulse infinite linear;
+}
+```
+
+See the [animations and transitions guide](/guides/animations-and-transitions) for the full property reference, tween functions, and C++ `Animate()` API.
+
+## RCSS extensions
+
+RmlUi adds several properties and at-rules that have no direct CSS equivalent.
+
+### `decorator` property
+
+The `decorator` property applies a visual decorator to an element's background. RmlUi ships with several built-in decorator types.
+
+```css
+/* Stretch an image over the element's padding box */
+.icon { decorator: image( /assets/icon.tga ); }
+
+/* Tiled horizontal decorator — fixed edges, stretched centre */
+button { decorator: tiled-horizontal( btn-l, btn-c, btn-r ); }
+
+/* Nine-patch decorator */
+textarea { decorator: ninepatch( textarea, textarea-inner, 1.0 ); }
+
+/* Gradient decorators */
+.header { decorator: vertical-gradient( #415857 #5990a3 ); }
+.alert  { decorator: horizontal-gradient( #db6565 #f1b58a ); }
+
+/* Tiled-box (3×3 grid) */
+.window { decorator: tiled-box(
+    win-tl, win-t, win-tr,
+    win-l,  win-c, win-r,
+    win-bl, win-b, win-br
+); }
+```
+
+### `font-effect` property
+
+`font-effect` applies a post-processing effect to rendered text glyphs.
+
+```css
+/* Glow effect: radius and colour */
+.glowing { font-effect: glow(3dp #ed5); }
+
+/* Glow with separate horizontal and vertical radius */
+.soft-glow { font-effect: glow(2dp 7dp #ed5); }
+
+/* Drop shadow */
+.shadowed { font-effect: shadow(2dp 2dp #333); }
+
+/* Outline */
+.outlined { font-effect: outline(2dp #000); }
+
+/* Blur */
+.blurred { font-effect: blur(5dp #fff8); }
+```
+
+### `tab-index` property
+
+Controls whether an element participates in keyboard tab-focus navigation.
+
+```css
+button { tab-index: auto; }   /* participates in tab order */
+.info  { tab-index: none; }   /* not focusable via Tab */
+```
+
+### Sprite sheets
+
+Sprite sheets are declared with the `@spritesheet` at-rule and let you reference sub-regions of a texture atlas by name throughout your RCSS.
+
+```css
+@spritesheet ui-atlas {
+    src: /assets/ui.tga;
+    resolution: 1x;             /* intended display density */
+
+    /* name: x y width height */
+    btn-normal:  0px 0px 100px 32px;
+    btn-hover:   0px 32px 100px 32px;
+    btn-active:  0px 64px 100px 32px;
+    icon-close:  200px 0px 24px 24px;
+}
+
+/* Reference sprites by name */
+button           { decorator: image( btn-normal ); }
+button:hover     { decorator: image( btn-hover  ); }
+button:active    { decorator: image( btn-active ); }
+```
+
+## Complete RCSS example
+
+The following is a self-contained stylesheet demonstrating a typical UI component:
+
+```css
+/*
+ * character_select.rcss
+ * Styles for the character selection screen.
+ */
+
+body {
+    font-family: LatoLatin;
+    font-size: 15dp;
+    color: #eeeeee;
+    background-color: #1a1a2e;
+}
+
+/* Dark-theme override via media query */
+@media (theme: dark) {
+    body { background-color: #0d0d1a; }
+}
+
+h1 {
+    font-size: 22dp;
+    font-weight: bold;
+    margin-bottom: 0.5em;
+    font-effect: glow(2dp #44aaff);
+}
+
+/* Flexbox row */
+.class-list {
+    display: flex;
+    flex-direction: row;
+    gap: 12dp;
+    margin: 16dp 0;
+}
+
+/* Card component */
+.class-card {
+    width: 120dp;
+    padding: 12dp;
+    border: 1dp #444;
+    border-radius: 6dp;
+    background-color: #2a2a3e;
+    text-align: center;
+    transition: background-color 0.2s, border-color 0.2s;
+}
+.class-card:hover {
+    background-color: #3a3a5e;
+    border-color: #4af;
+}
+.class-card:checked {
+    border-color: #44aaff;
+    background-color: #1a3a5e;
+}
+
+/* Confirm button */
+button.confirm {
+    display: inline-block;
+    width: 160dp;
+    height: 36dp;
+    padding-top: 10dp;
+    font-size: 16dp;
+    text-align: center;
+    decorator: vertical-gradient( #1a5a9a #2a8ad0 );
+    border: 1dp #2a8ad0;
+    border-radius: 4dp;
+    tab-index: auto;
+    transition: image-color 0.15s;
+}
+button.confirm:hover {
+    image-color: #ccf;
+}
+button.confirm:active {
+    image-color: #88b;
+}
+```

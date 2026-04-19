@@ -1,0 +1,413 @@
+---
+title: 'Core functions — Rml namespace'
+description: 'Global functions in the Rml:: namespace for initialising the library, managing contexts, loading fonts, and registering plugins and event types.'
+---
+
+The `Rml` namespace exposes the top-level API for setting up and tearing down RmlUi, configuring interfaces, creating and querying contexts, loading fonts, and releasing render resources. Call these functions from your application code before rendering any UI.
+
+## Initialisation
+
+### `Rml::Initialise`
+
+Initialises the RmlUi library. Call this once at application startup, after setting any custom interfaces.
+
+<ResponseField name="return" type="bool">
+  `true` if initialisation succeeded, `false` otherwise.
+</ResponseField>
+
+```cpp
+bool ok = Rml::Initialise();
+```
+
+---
+
+### `Rml::Shutdown`
+
+Shuts down RmlUi and frees all library resources. Call once before application exit, after destroying all contexts.
+
+```cpp
+Rml::Shutdown();
+```
+
+---
+
+### `Rml::GetVersion`
+
+Returns the version string of the loaded RmlUi library.
+
+<ResponseField name="return" type="String">
+  The library version number as a string.
+</ResponseField>
+
+```cpp
+Rml::String version = Rml::GetVersion();
+```
+
+---
+
+## Interfaces
+
+RmlUi delegates platform-specific behaviour to interface objects you supply. All `Set*Interface` calls must be made **before** `Rml::Initialise()`. Each interface pointer must remain alive until after `Rml::Shutdown()`.
+
+### `Rml::SetRenderInterface`
+
+Sets the render interface RmlUi uses for all rendering operations. If you omit this, every context must supply its own render interface at creation time.
+
+<ParamField path="render_interface" type="RenderInterface*" required>
+  Non-owning pointer to your `RenderInterface` implementation.
+</ParamField>
+
+---
+
+### `Rml::GetRenderInterface`
+
+Returns the global render interface previously set with `SetRenderInterface`.
+
+<ResponseField name="return" type="RenderInterface*">
+  The default render interface, or `nullptr` if none was set.
+</ResponseField>
+
+---
+
+### `Rml::SetSystemInterface`
+
+Sets the system interface used for logging, timestamps, and cursor management.
+
+<ParamField path="system_interface" type="SystemInterface*" required>
+  Non-owning pointer to your `SystemInterface` implementation.
+</ParamField>
+
+---
+
+### `Rml::GetSystemInterface`
+
+Returns the global system interface.
+
+<ResponseField name="return" type="SystemInterface*">
+  The system interface, or `nullptr` if none was set.
+</ResponseField>
+
+---
+
+### `Rml::SetFileInterface`
+
+Sets the file interface used for all file I/O operations.
+
+<ParamField path="file_interface" type="FileInterface*" required>
+  Non-owning pointer to your `FileInterface` implementation.
+</ParamField>
+
+---
+
+### `Rml::GetFileInterface`
+
+Returns the global file interface.
+
+<ResponseField name="return" type="FileInterface*">
+  The file interface, or `nullptr` if none was set.
+</ResponseField>
+
+---
+
+### `Rml::SetFontEngineInterface`
+
+Sets the font engine interface used for font loading and text shaping.
+
+<ParamField path="font_interface" type="FontEngineInterface*" required>
+  Non-owning pointer to your `FontEngineInterface` implementation.
+</ParamField>
+
+---
+
+### `Rml::GetFontEngineInterface`
+
+Returns the global font engine interface.
+
+<ResponseField name="return" type="FontEngineInterface*">
+  The font engine interface, or `nullptr` if none was set.
+</ResponseField>
+
+---
+
+### `Rml::SetTextInputHandler`
+
+Sets the text input handler. Optional — only call this if you need to override backend-provided text input handling.
+
+<ParamField path="text_input_handler" type="TextInputHandler*" required>
+  Non-owning pointer to your `TextInputHandler` implementation.
+</ParamField>
+
+<Warning>
+  Setting this may override a custom handler already installed by your backend.
+</Warning>
+
+---
+
+### `Rml::GetTextInputHandler`
+
+Returns the active text input handler.
+
+<ResponseField name="return" type="TextInputHandler*">
+  The text input handler, or `nullptr` if none was set.
+</ResponseField>
+
+---
+
+## Contexts
+
+### `Rml::CreateContext`
+
+Creates a new rendering context.
+
+<ParamField path="name" type="const String&" required>
+  A unique name for this context.
+</ParamField>
+
+<ParamField path="dimensions" type="Vector2i" required>
+  The initial width and height of the context in pixels.
+</ParamField>
+
+<ParamField path="render_interface" type="RenderInterface*">
+  A per-context render interface, or `nullptr` to use the global default.
+</ParamField>
+
+<ParamField path="text_input_handler" type="TextInputHandler*">
+  A per-context text input handler, or `nullptr` to use the global default.
+</ParamField>
+
+<ResponseField name="return" type="Context*">
+  A non-owning pointer to the new context, or `nullptr` on failure.
+</ResponseField>
+
+```cpp
+Rml::Context* ctx = Rml::CreateContext("main", Rml::Vector2i(1280, 720));
+```
+
+---
+
+### `Rml::RemoveContext`
+
+Removes and destroys the named context.
+
+<ParamField path="name" type="const String&" required>
+  The name of the context to remove.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if a context with that name existed and was removed.
+</ResponseField>
+
+---
+
+### `Rml::GetContext` (by name)
+
+Retrieves a context by name.
+
+<ParamField path="name" type="const String&" required>
+  The name of the context to look up.
+</ParamField>
+
+<ResponseField name="return" type="Context*">
+  The context, or `nullptr` if no context has the given name.
+</ResponseField>
+
+---
+
+### `Rml::GetContext` (by index)
+
+Retrieves a context by index. The index is clamped to the valid range.
+
+<ParamField path="index" type="int" required>
+  Zero-based index of the desired context.
+</ParamField>
+
+<ResponseField name="return" type="Context*">
+  The context at the given index, or `nullptr` if no contexts exist.
+</ResponseField>
+
+---
+
+### `Rml::GetNumContexts`
+
+Returns the number of active contexts.
+
+<ResponseField name="return" type="int">
+  Total number of live RmlUi contexts.
+</ResponseField>
+
+---
+
+## Font loading
+
+### `Rml::LoadFontFace` (from file)
+
+Loads a font face from a file path. The font's family, style, and weight are read from the font file itself.
+
+<ParamField path="file_path" type="const String&" required>
+  Path passed directly to the file interface. Accepts absolute paths or paths relative to the working directory when using the default file interface.
+</ParamField>
+
+<ParamField path="fallback_face" type="bool" default="false">
+  When `true`, this face is used as a fallback for characters missing from other faces.
+</ParamField>
+
+<ParamField path="weight" type="Style::FontWeight" default="Style::FontWeight::Auto">
+  Selects a specific weight from a variable or collection font. `Auto` loads all available weights.
+</ParamField>
+
+<ParamField path="face_index" type="int" default="0">
+  Index of the face within a font collection file.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if the face loaded successfully.
+</ResponseField>
+
+```cpp
+Rml::LoadFontFace("assets/LatoLatin-Regular.ttf");
+Rml::LoadFontFace("assets/LatoLatin-Regular.ttf", true); // fallback face
+```
+
+---
+
+### `Rml::LoadFontFace` (from memory)
+
+Loads a font face from a byte span in memory. You must supply the family, style, and weight explicitly. The data pointer must remain valid until `Rml::Shutdown()`.
+
+<ParamField path="data" type="Span<const byte>" required>
+  Raw font data. Must remain valid until after `Rml::Shutdown()`.
+</ParamField>
+
+<ParamField path="family" type="const String&" required>
+  The CSS font-family name to register the face under.
+</ParamField>
+
+<ParamField path="style" type="Style::FontStyle" required>
+  `Normal` or `Italic`.
+</ParamField>
+
+<ParamField path="weight" type="Style::FontWeight" default="Style::FontWeight::Auto">
+  Weight to register, or `Auto` to load all available weights.
+</ParamField>
+
+<ParamField path="fallback_face" type="bool" default="false">
+  When `true`, this face is used as a fallback for characters missing from other faces.
+</ParamField>
+
+<ParamField path="face_index" type="int" default="0">
+  Index of the face within a font collection.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if the face loaded successfully.
+</ResponseField>
+
+---
+
+## Plugins and event types
+
+### `Rml::RegisterPlugin`
+
+Registers a plugin with RmlUi. The plugin receives lifecycle callbacks from the library.
+
+<ParamField path="plugin" type="Plugin*" required>
+  Non-owning pointer to your `Plugin` implementation.
+</ParamField>
+
+---
+
+### `Rml::UnregisterPlugin`
+
+Unregisters a previously registered plugin.
+
+<ParamField path="plugin" type="Plugin*" required>
+  The plugin to remove.
+</ParamField>
+
+---
+
+### `Rml::RegisterEventType`
+
+Registers a custom event type. If the type already exists as a custom event it is replaced; internal event types are never replaced.
+
+<ParamField path="type" type="const String&" required>
+  The event type string (e.g. `"mygame:action"`).
+</ParamField>
+
+<ParamField path="interruptible" type="bool" required>
+  Whether the event can be stopped from propagating during dispatch.
+</ParamField>
+
+<ParamField path="bubbles" type="bool" required>
+  When `false`, only the capture and target phases execute; the bubble phase is skipped.
+</ParamField>
+
+<ParamField path="default_action_phase" type="DefaultActionPhase" default="DefaultActionPhase::None">
+  Controls during which phase(s) `Element::ProcessDefaultAction` is invoked.
+</ParamField>
+
+<ResponseField name="return" type="EventId">
+  The `EventId` of the newly created or existing event type.
+</ResponseField>
+
+---
+
+## Resource release
+
+These functions release GPU and CPU resources without shutting down the library. Use them when switching scenes or recovering from device loss.
+
+### `Rml::ReleaseTextures`
+
+Forces all texture handles generated by RmlUi to be released.
+
+<ParamField path="render_interface" type="RenderInterface*">
+  Release textures belonging to this interface only, or `nullptr` to release across all interfaces.
+</ParamField>
+
+---
+
+### `Rml::ReleaseTexture`
+
+Releases a single texture by source name.
+
+<ParamField path="source" type="const String&" required>
+  The source URL of the texture to release.
+</ParamField>
+
+<ParamField path="render_interface" type="RenderInterface*">
+  Target a specific interface, or `nullptr` to search all interfaces.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if at least one texture was released.
+</ResponseField>
+
+---
+
+### `Rml::ReleaseCompiledGeometry`
+
+Forces all compiled geometry handles generated by RmlUi to be released.
+
+<ParamField path="render_interface" type="RenderInterface*">
+  Target a specific interface, or `nullptr` to release across all interfaces.
+</ParamField>
+
+---
+
+### `Rml::ReleaseFontResources`
+
+Releases unused font textures and rendered glyphs, then regenerates active fonts.
+
+<Warning>
+  Invalidates all existing `FontFaceHandle` values returned from the font engine.
+</Warning>
+
+---
+
+### `Rml::ReleaseRenderManagers`
+
+Releases render managers that are no longer associated with any context. Also releases font resources.
+
+<Warning>
+  Clear all user-space references to callback textures and compiled geometry before calling this. Also invalidates all existing `FontFaceHandle` values.
+</Warning>

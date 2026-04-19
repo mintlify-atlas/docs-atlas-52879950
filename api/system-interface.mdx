@@ -1,0 +1,207 @@
+---
+title: "SystemInterface — platform integration API"
+description: "Subclass SystemInterface to provide RmlUi with elapsed time, string translation, log handling, clipboard access, cursor control, and keyboard activation."
+---
+
+`Rml::SystemInterface` is the bridge between RmlUi and your host platform. RmlUi uses it to measure time, resolve paths, log messages, manage the mouse cursor, access the clipboard, and control the on-screen keyboard on touch devices. Pass your implementation to `Rml::SetSystemInterface()` before calling `Rml::Initialise()`.
+
+All methods have default implementations, so you only need to override the ones that matter for your platform.
+
+## Methods
+
+### GetElapsedTime
+
+```cpp
+virtual double GetElapsedTime();
+```
+
+<ResponseField name="return" type="double">
+  The number of seconds elapsed since the application started. RmlUi calls this every frame to drive animations and transitions. The default implementation returns `0.0`.
+</ResponseField>
+
+---
+
+### TranslateString
+
+<ParamField body="translated" type="String&">
+  Output parameter. Write the localised replacement string here.
+</ParamField>
+
+<ParamField body="input" type="const String&">
+  The raw string as it appears in the RML source, before any localisation is applied.
+</ParamField>
+
+```cpp
+virtual int TranslateString(String& translated, const String& input);
+```
+
+<ResponseField name="return" type="int">
+  The number of substitutions made. Return `0` if the string was not translated. The default implementation copies `input` to `translated` unchanged and returns `0`.
+</ResponseField>
+
+---
+
+### JoinPath
+
+<ParamField body="translated_path" type="String&">
+  Output parameter. Write the resolved, combined path here.
+</ParamField>
+
+<ParamField body="document_path" type="const String&">
+  The full path of the source RML or RCSS document, including its file name.
+</ParamField>
+
+<ParamField body="path" type="const String&">
+  The resource path as written inside the document (for example `"../images/icon.png"`).
+</ParamField>
+
+```cpp
+virtual void JoinPath(
+    String& translated_path,
+    const String& document_path,
+    const String& path);
+```
+
+Override this to implement custom path resolution, such as asset package lookups or virtual file system prefixes. The default implementation resolves `path` relative to the directory of `document_path`.
+
+---
+
+### LogMessage
+
+<ParamField body="type" type="Log::Type">
+  Severity level: `Log::LT_ALWAYS`, `Log::LT_ERROR`, `Log::LT_WARNING`, `Log::LT_INFO`, or `Log::LT_DEBUG`.
+</ParamField>
+
+<ParamField body="message" type="const String&">
+  The message text produced by RmlUi.
+</ParamField>
+
+```cpp
+virtual bool LogMessage(Log::Type type, const String& message);
+```
+
+<ResponseField name="return" type="bool">
+  Return `true` to continue execution normally, or `false` to trigger a debug break. The default implementation writes to the Windows Debug Console on Windows and to `stderr` on other platforms.
+</ResponseField>
+
+---
+
+### SetMouseCursor
+
+<ParamField body="cursor_name" type="const String&">
+  The CSS cursor name to activate, for example `"default"`, `"pointer"`, `"text"`, or `"move"`. RmlUi emits this whenever an element's `cursor` property changes.
+</ParamField>
+
+```cpp
+virtual void SetMouseCursor(const String& cursor_name);
+```
+
+The default implementation does nothing. Override to call `SetCursor`, `SDL_SetCursor`, or the equivalent for your platform.
+
+---
+
+### Clipboard
+
+<ParamField body="text" type="const String&">
+  The UTF-8 string to place on the system clipboard.
+</ParamField>
+
+```cpp
+virtual void SetClipboardText(const String& text);
+```
+
+---
+
+<ParamField body="text" type="String&">
+  Output parameter. Write the current clipboard contents here as a UTF-8 string.
+</ParamField>
+
+```cpp
+virtual void GetClipboardText(String& text);
+```
+
+Both clipboard methods have no-op defaults. Override them to enable cut, copy, and paste inside RmlUi text inputs.
+
+---
+
+### On-screen keyboard
+
+<ParamField body="caret_position" type="Rml::Vector2f">
+  The position of the text insertion caret in absolute window coordinates. Pass this to the OS so it can position the on-screen keyboard without obscuring the input field.
+</ParamField>
+
+<ParamField body="line_height" type="float">
+  The height of the current text line in pixels. Useful for sizing the keyboard panel on some platforms.
+</ParamField>
+
+```cpp
+virtual void ActivateKeyboard(
+    Rml::Vector2f caret_position,
+    float line_height);
+```
+
+---
+
+```cpp
+virtual void DeactivateKeyboard();
+```
+
+RmlUi calls `ActivateKeyboard` when a text input gains focus and `DeactivateKeyboard` when it loses focus. Override both to show and hide the platform keyboard (for example via `SDL_StartTextInput` / `SDL_StopTextInput`). Both default to no-ops.
+
+## Minimal implementation
+
+```cpp
+#include <RmlUi/Core/SystemInterface.h>
+#include <chrono>
+
+class MySystemInterface : public Rml::SystemInterface {
+public:
+    MySystemInterface()
+        : start_time(std::chrono::steady_clock::now()) {}
+
+    double GetElapsedTime() override
+    {
+        auto now = std::chrono::steady_clock::now();
+        return std::chrono::duration<double>(now - start_time).count();
+    }
+
+    bool LogMessage(Rml::Log::Type type, const Rml::String& message) override
+    {
+        switch (type) {
+        case Rml::Log::LT_ERROR:   fprintf(stderr, "[RmlUi][Error]   %s\n", message.c_str()); break;
+        case Rml::Log::LT_WARNING: fprintf(stderr, "[RmlUi][Warning] %s\n", message.c_str()); break;
+        default:                   fprintf(stdout, "[RmlUi]          %s\n", message.c_str()); break;
+        }
+        return true; // continue execution
+    }
+
+    void SetMouseCursor(const Rml::String& cursor_name) override
+    {
+        // Map cursor_name to your platform cursor handle and activate it.
+    }
+
+    void SetClipboardText(const Rml::String& text) override
+    {
+        SDL_SetClipboardText(text.c_str());
+    }
+
+    void GetClipboardText(Rml::String& text) override
+    {
+        char* sdl_text = SDL_GetClipboardText();
+        text = sdl_text ? sdl_text : "";
+        SDL_free(sdl_text);
+    }
+
+private:
+    std::chrono::steady_clock::time_point start_time;
+};
+
+// Registration
+MySystemInterface system_interface;
+Rml::SetSystemInterface(&system_interface);
+Rml::Initialise();
+```
+
+<Note>
+  A default `SystemInterface` is installed automatically if you do not provide one. The built-in implementation satisfies `GetElapsedTime` and `LogMessage` on most desktop platforms, so you often only need to subclass it to add clipboard support or cursor changes.
+</Note>

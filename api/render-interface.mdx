@@ -1,0 +1,402 @@
+---
+title: "RenderInterface — custom renderer API"
+description: "Implement RenderInterface to integrate RmlUi with any graphics backend — OpenGL, Vulkan, DirectX 12, SDL, or a fully custom renderer pipeline."
+---
+
+Subclass `Rml::RenderInterface` and pass an instance to `Rml::SetRenderInterface()` before calling `Rml::Initialise()`. RmlUi calls the methods on your implementation every frame through `Context::Render()`. You are responsible for translating those calls into GPU commands appropriate for your graphics backend.
+
+## Required methods
+
+These eight methods are pure virtual and must be implemented in every concrete subclass.
+
+### Geometry
+
+<ParamField body="vertices" type="Span<const Vertex>">
+  The vertex data for the geometry. Each `Vertex` contains position (`Vector2f`), colour (`Colourf`), and texture coordinate (`Vector2f`). The data remains valid until `ReleaseGeometry` is called with the returned handle.
+</ParamField>
+
+<ParamField body="indices" type="Span<const int>">
+  Index data describing the triangles that make up the geometry. The data remains valid until `ReleaseGeometry` is called.
+</ParamField>
+
+```cpp
+virtual CompiledGeometryHandle CompileGeometry(
+    Span<const Vertex> vertices,
+    Span<const int> indices) = 0;
+```
+
+<ResponseField name="return" type="CompiledGeometryHandle">
+  An opaque integer handle identifying the compiled geometry on the GPU, or `0` if compilation failed. RmlUi retains this handle and passes it to `RenderGeometry` and `ReleaseGeometry`.
+</ResponseField>
+
+---
+
+<ParamField body="geometry" type="CompiledGeometryHandle">
+  A handle previously returned by `CompileGeometry`.
+</ParamField>
+
+<ParamField body="translation" type="Vector2f">
+  A 2D offset, in pixels, to apply to the geometry before rendering. Apply this as a simple translation; do not multiply by any projection matrix here.
+</ParamField>
+
+<ParamField body="texture" type="TextureHandle">
+  The texture to sample when shading the geometry, or `0` for untextured (flat-colour) geometry.
+</ParamField>
+
+```cpp
+virtual void RenderGeometry(
+    CompiledGeometryHandle geometry,
+    Vector2f translation,
+    TextureHandle texture) = 0;
+```
+
+---
+
+<ParamField body="geometry" type="CompiledGeometryHandle">
+  The handle to free. After this call RmlUi will never reference this handle again.
+</ParamField>
+
+```cpp
+virtual void ReleaseGeometry(CompiledGeometryHandle geometry) = 0;
+```
+
+### Textures
+
+<ParamField body="texture_dimensions" type="Vector2i&">
+  Output parameter. Set this to the width and height of the loaded image so RmlUi can compute UV coordinates correctly.
+</ParamField>
+
+<ParamField body="source" type="const String&">
+  The file path of the image, resolved by joining the document path with the `src` attribute value via `SystemInterface::JoinPath`.
+</ParamField>
+
+```cpp
+virtual TextureHandle LoadTexture(
+    Vector2i& texture_dimensions,
+    const String& source) = 0;
+```
+
+<ResponseField name="return" type="TextureHandle">
+  An opaque handle for the loaded texture, or `0` on failure.
+</ResponseField>
+
+---
+
+<ParamField body="source" type="Span<const byte>">
+  Raw RGBA pixel data. Each pixel is four bytes: red, green, blue, and premultiplied alpha, in that order.
+</ParamField>
+
+<ParamField body="source_dimensions" type="Vector2i">
+  Width and height of the pixel buffer in pixels.
+</ParamField>
+
+```cpp
+virtual TextureHandle GenerateTexture(
+    Span<const byte> source,
+    Vector2i source_dimensions) = 0;
+```
+
+<ResponseField name="return" type="TextureHandle">
+  An opaque handle for the generated texture, or `0` on failure.
+</ResponseField>
+
+---
+
+<ParamField body="texture" type="TextureHandle">
+  The handle to free. After this call RmlUi will never reference this handle again.
+</ParamField>
+
+```cpp
+virtual void ReleaseTexture(TextureHandle texture) = 0;
+```
+
+### Scissor region
+
+<ParamField body="enable" type="bool">
+  `true` to enable scissor testing; `false` to disable it and render the full viewport.
+</ParamField>
+
+```cpp
+virtual void EnableScissorRegion(bool enable) = 0;
+```
+
+---
+
+<ParamField body="region" type="Rectanglei">
+  The axis-aligned rectangle in window coordinates that defines the drawable area. Pixels outside this rectangle must be discarded. Apply the scissor in window space regardless of any active transform.
+</ParamField>
+
+```cpp
+virtual void SetScissorRegion(Rectanglei region) = 0;
+```
+
+## Optional advanced methods
+
+These methods have no-op default implementations. Override them to support effects, transforms, and layered rendering.
+
+### Clip mask
+
+<ParamField body="enable" type="bool">
+  `true` to activate the clip mask; `false` to deactivate it. When active, only pixels inside the mask area are rendered.
+</ParamField>
+
+```cpp
+virtual void EnableClipMask(bool enable);
+```
+
+---
+
+<ParamField body="operation" type="ClipMaskOperation">
+  How to update the clip mask:
+  - `Set` — replace the mask with the rendered geometry area.
+  - `SetInverse` — replace the mask with the *outside* of the rendered geometry area.
+  - `Intersect` — intersect the current mask with the rendered geometry area.
+</ParamField>
+
+<ParamField body="geometry" type="CompiledGeometryHandle">
+  The geometry whose coverage defines the mask shape.
+</ParamField>
+
+<ParamField body="translation" type="Vector2f">
+  Translation to apply to the geometry when computing the mask.
+</ParamField>
+
+```cpp
+virtual void RenderToClipMask(
+    ClipMaskOperation operation,
+    CompiledGeometryHandle geometry,
+    Vector2f translation);
+```
+
+### Transform
+
+<ParamField body="transform" type="const Matrix4f*">
+  A 4×4 column-major transform matrix to apply to subsequent geometry rendering calls, or `nullptr` to reset to the identity transform. The transform applies only to calls that accept a `CompiledGeometryHandle`.
+</ParamField>
+
+```cpp
+virtual void SetTransform(const Matrix4f* transform);
+```
+
+### Render layers
+
+```cpp
+virtual LayerHandle PushLayer();
+```
+
+<ResponseField name="return" type="LayerHandle">
+  An opaque handle for the new render layer. RmlUi pushes a layer when it needs to render an element subtree off-screen (for example to apply a filter). The value `0` is reserved for the initial base layer.
+</ResponseField>
+
+---
+
+<ParamField body="source" type="LayerHandle">
+  The layer to read from. May be the same as `destination`.
+</ParamField>
+
+<ParamField body="destination" type="LayerHandle">
+  The layer to composite onto.
+</ParamField>
+
+<ParamField body="blend_mode" type="BlendMode">
+  `BlendMode::Blend` for standard alpha blending, or `BlendMode::Replace` to overwrite destination pixels directly.
+</ParamField>
+
+<ParamField body="filters" type="Span<const CompiledFilterHandle>">
+  Zero or more compiled filters to apply to the source layer before blending.
+</ParamField>
+
+```cpp
+virtual void CompositeLayers(
+    LayerHandle source,
+    LayerHandle destination,
+    BlendMode blend_mode,
+    Span<const CompiledFilterHandle> filters);
+```
+
+---
+
+```cpp
+virtual void PopLayer();
+```
+
+Pops the top render layer off the stack and restores the previous layer as the active render target.
+
+### Layer-to-texture
+
+```cpp
+virtual TextureHandle SaveLayerAsTexture();
+```
+
+<ResponseField name="return" type="TextureHandle">
+  A new texture containing the current layer's contents, cropped to the active scissor region. Use the returned handle in subsequent `RenderGeometry` calls.
+</ResponseField>
+
+---
+
+```cpp
+virtual CompiledFilterHandle SaveLayerAsMaskImage();
+```
+
+<ResponseField name="return" type="CompiledFilterHandle">
+  A filter handle representing the current layer as a mask image, for later use with `CompositeLayers`.
+</ResponseField>
+
+### Filters
+
+<ParamField body="name" type="const String&">
+  The filter name as declared in RCSS (for example `"blur"` or `"drop-shadow"`).
+</ParamField>
+
+<ParamField body="parameters" type="const Dictionary&">
+  Name-value pairs of filter parameters parsed from the RCSS declaration.
+</ParamField>
+
+```cpp
+virtual CompiledFilterHandle CompileFilter(
+    const String& name,
+    const Dictionary& parameters);
+```
+
+<ResponseField name="return" type="CompiledFilterHandle">
+  An opaque handle for the compiled filter, or `0` on failure.
+</ResponseField>
+
+---
+
+<ParamField body="filter" type="CompiledFilterHandle">
+  The handle to free. After this call RmlUi will never reference this handle again.
+</ParamField>
+
+```cpp
+virtual void ReleaseFilter(CompiledFilterHandle filter);
+```
+
+### Shaders
+
+<ParamField body="name" type="const String&">
+  The shader name as declared in RCSS (for example `"linear-gradient"`).
+</ParamField>
+
+<ParamField body="parameters" type="const Dictionary&">
+  Name-value pairs of shader parameters parsed from the RCSS declaration.
+</ParamField>
+
+```cpp
+virtual CompiledShaderHandle CompileShader(
+    const String& name,
+    const Dictionary& parameters);
+```
+
+<ResponseField name="return" type="CompiledShaderHandle">
+  An opaque handle for the compiled shader, or `0` on failure.
+</ResponseField>
+
+---
+
+<ParamField body="shader" type="CompiledShaderHandle">
+  The compiled shader to use when drawing.
+</ParamField>
+
+<ParamField body="geometry" type="CompiledGeometryHandle">
+  The geometry to render with the shader.
+</ParamField>
+
+<ParamField body="translation" type="Vector2f">
+  Translation to apply to the geometry.
+</ParamField>
+
+<ParamField body="texture" type="TextureHandle">
+  An optional texture to bind while rendering, or `0` for no texture.
+</ParamField>
+
+```cpp
+virtual void RenderShader(
+    CompiledShaderHandle shader,
+    CompiledGeometryHandle geometry,
+    Vector2f translation,
+    TextureHandle texture);
+```
+
+---
+
+<ParamField body="shader" type="CompiledShaderHandle">
+  The handle to free.
+</ParamField>
+
+```cpp
+virtual void ReleaseShader(CompiledShaderHandle shader);
+```
+
+## Minimal skeleton
+
+```cpp
+#include <RmlUi/Core/RenderInterface.h>
+
+class MyRenderer : public Rml::RenderInterface {
+public:
+    // --- Required ---
+    Rml::CompiledGeometryHandle CompileGeometry(
+        Rml::Span<const Rml::Vertex> vertices,
+        Rml::Span<const int> indices) override
+    {
+        // Upload vertex/index data to GPU buffers.
+        // Return an opaque handle (e.g. a VAO id cast to uintptr_t).
+        return static_cast<Rml::CompiledGeometryHandle>(UploadMesh(vertices, indices));
+    }
+
+    void RenderGeometry(
+        Rml::CompiledGeometryHandle geometry,
+        Rml::Vector2f translation,
+        Rml::TextureHandle texture) override
+    {
+        SetTranslationUniform(translation);
+        BindTexture(texture);
+        DrawMesh(static_cast<uint32_t>(geometry));
+    }
+
+    void ReleaseGeometry(Rml::CompiledGeometryHandle geometry) override
+    {
+        DestroyMesh(static_cast<uint32_t>(geometry));
+    }
+
+    Rml::TextureHandle LoadTexture(
+        Rml::Vector2i& texture_dimensions,
+        const Rml::String& source) override
+    {
+        return static_cast<Rml::TextureHandle>(LoadImageFromDisk(source, texture_dimensions));
+    }
+
+    Rml::TextureHandle GenerateTexture(
+        Rml::Span<const Rml::byte> source,
+        Rml::Vector2i source_dimensions) override
+    {
+        return static_cast<Rml::TextureHandle>(UploadRawTexture(source.data(), source_dimensions));
+    }
+
+    void ReleaseTexture(Rml::TextureHandle texture) override
+    {
+        DestroyTexture(static_cast<uint32_t>(texture));
+    }
+
+    void EnableScissorRegion(bool enable) override
+    {
+        if (enable) glEnable(GL_SCISSOR_TEST);
+        else        glDisable(GL_SCISSOR_TEST);
+    }
+
+    void SetScissorRegion(Rml::Rectanglei region) override
+    {
+        glScissor(region.Left(), region.Top(), region.Width(), region.Height());
+    }
+};
+
+// Registration
+MyRenderer renderer;
+Rml::SetRenderInterface(&renderer);
+Rml::Initialise();
+```
+
+<Note>
+  RmlUi ships pre-built renderer backends for OpenGL 2, OpenGL 3, Vulkan, DirectX 12, SDL GPU, and SDLrenderer. Check the `Backends/` directory before writing your own implementation — you may only need a thin wrapper around an existing backend. See the [backends guide](/guides/backends) for the full feature matrix.
+</Note>

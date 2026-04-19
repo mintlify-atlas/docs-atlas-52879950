@@ -1,0 +1,371 @@
+---
+title: "Events and input handling in RmlUi"
+description: "Learn how to submit keyboard, mouse, and touch input to RmlUi contexts, listen for element events in C++, and use inline event handlers in RML."
+---
+
+RmlUi's event system mirrors the W3C DOM Level 3 event model. Events propagate through the element hierarchy in three phases — capture (root to target), target, and bubble (target to root) — and can be stopped at any point. Input from the operating system is submitted to a context via `Process*` methods; RmlUi then routes the input to the correct element, generating events that propagate through the tree. You can respond to events either in C++ by implementing the `EventListener` interface, or in RML markup with inline `on*` attributes.
+
+## Submitting input
+
+All input goes through the `Rml::Context` you created. Call the appropriate `Process*` method whenever your platform delivers an input event, then check the return value to decide whether to pass the event on to your game logic.
+
+### Mouse input
+
+```cpp
+// Mouse movement — x and y are screen-space pixel coordinates.
+// Returns true if the mouse is NOT over any interactive UI element.
+bool pass_to_game = context->ProcessMouseMove(mouse_x, mouse_y, modifier_state);
+
+// Mouse button press. button_index: 0=left, 1=right, 2=middle.
+context->ProcessMouseButtonDown(0, modifier_state);
+context->ProcessMouseButtonUp(0, modifier_state);
+
+// Mouse wheel scroll. wheel_delta is signed; positive = right/down.
+context->ProcessMouseWheel(Rml::Vector2f(0.0f, delta_y), modifier_state);
+
+// Notify the context that the mouse has left the window.
+// Clears hover state. Hover is re-enabled after the next ProcessMouseMove.
+context->ProcessMouseLeave();
+```
+
+### Keyboard input
+
+```cpp
+#include <RmlUi/Core/Input.h>
+
+// Key down — key_identifier maps to Rml::Input::KeyIdentifier.
+context->ProcessKeyDown(Rml::Input::KI_RETURN, modifier_state);
+
+// Key up.
+context->ProcessKeyUp(Rml::Input::KI_RETURN, modifier_state);
+
+// Text input — send the Unicode character produced by the key.
+// Use this for printable characters so IME composition is handled correctly.
+context->ProcessTextInput(U'A');
+
+// Text input from a UTF-8 string (e.g., IME composition commit).
+context->ProcessTextInput(Rml::String("Hello"));
+```
+
+#### Building the modifier state
+
+The `modifier_state` argument is a bitmask built by OR-ing `Rml::Input::KeyModifier` values:
+
+```cpp
+int modifier_state = 0;
+if (shift_held)   modifier_state |= Rml::Input::KM_SHIFT;
+if (ctrl_held)    modifier_state |= Rml::Input::KM_CTRL;
+if (alt_held)     modifier_state |= Rml::Input::KM_ALT;
+if (meta_held)    modifier_state |= Rml::Input::KM_META;
+if (caps_lock)    modifier_state |= Rml::Input::KM_CAPSLOCK;
+if (num_lock)     modifier_state |= Rml::Input::KM_NUMLOCK;
+if (scroll_lock)  modifier_state |= Rml::Input::KM_SCROLLLOCK;
+```
+
+#### Key identifier reference
+
+`Rml::Input::KeyIdentifier` is an enum declared in `<RmlUi/Core/Input.h>`. A selection of the most common values:
+
+<AccordionGroup>
+  <Accordion title="Alphanumeric and special keys">
+    | Identifier | Key |
+    |---|---|
+    | `KI_A` – `KI_Z` | Letter keys A–Z |
+    | `KI_0` – `KI_9` | Number row 0–9 |
+    | `KI_SPACE` | Space bar |
+    | `KI_RETURN` | Enter / Return |
+    | `KI_BACK` | Backspace |
+    | `KI_TAB` | Tab |
+    | `KI_ESCAPE` | Escape |
+    | `KI_DELETE` | Delete |
+    | `KI_INSERT` | Insert |
+  </Accordion>
+  <Accordion title="Navigation and function keys">
+    | Identifier | Key |
+    |---|---|
+    | `KI_LEFT`, `KI_RIGHT`, `KI_UP`, `KI_DOWN` | Arrow keys |
+    | `KI_HOME`, `KI_END` | Home and End |
+    | `KI_PRIOR`, `KI_NEXT` | Page Up, Page Down |
+    | `KI_F1` – `KI_F24` | Function keys |
+    | `KI_CAPITAL` | Caps Lock |
+    | `KI_NUMLOCK` | Num Lock |
+    | `KI_SCROLL` | Scroll Lock |
+    | `KI_LSHIFT`, `KI_RSHIFT` | Left/Right Shift |
+    | `KI_LCONTROL`, `KI_RCONTROL` | Left/Right Control |
+    | `KI_LMENU`, `KI_RMENU` | Left/Right Alt |
+    | `KI_LMETA`, `KI_RMETA` | Left/Right Meta/Command |
+  </Accordion>
+  <Accordion title="Numpad keys">
+    | Identifier | Key |
+    |---|---|
+    | `KI_NUMPAD0` – `KI_NUMPAD9` | Numpad digits |
+    | `KI_NUMPADENTER` | Numpad Enter |
+    | `KI_ADD`, `KI_SUBTRACT` | Numpad + and − |
+    | `KI_MULTIPLY`, `KI_DIVIDE` | Numpad × and ÷ |
+    | `KI_DECIMAL` | Numpad period |
+  </Accordion>
+</AccordionGroup>
+
+### Touch input
+
+Touch events use `Rml::TouchList`, a list of `Rml::Touch` structs each carrying an ID and position.
+
+```cpp
+// Build the touch list from your platform's touch data.
+Rml::TouchList touches;
+for (const auto& platform_touch : platform_touch_events)
+{
+    Rml::Touch touch;
+    touch.id = platform_touch.id;           // unique ID per finger
+    touch.x  = platform_touch.x;           // screen-space x
+    touch.y  = platform_touch.y;           // screen-space y
+    touches.push_back(touch);
+}
+
+// Submit the appropriate phase.
+context->ProcessTouchStart( touches, modifier_state);  // finger down
+context->ProcessTouchMove(  touches, modifier_state);  // finger moved
+context->ProcessTouchEnd(   touches, modifier_state);  // finger lifted
+context->ProcessTouchCancel(touches);                  // system cancelled
+```
+
+All touch `Process*` methods return `true` when no touch point is interacting with a UI element, making it safe to forward the touch to your game logic.
+
+## Event listeners (C++)
+
+To respond to element events in C++, implement the `Rml::EventListener` interface and register the listener on an element.
+
+```cpp
+#include <RmlUi/Core.h>
+
+// Implement the EventListener interface.
+class ButtonListener : public Rml::EventListener
+{
+public:
+    // Called every time the listened-for event fires on this element.
+    void ProcessEvent(Rml::Event& event) override
+    {
+        if (event == "click")
+        {
+            // Query event parameters.
+            int mouse_x = event.GetParameter<int>("mouse_x", 0);
+            int mouse_y = event.GetParameter<int>("mouse_y", 0);
+
+            // Access the element that received the event.
+            Rml::Element* target = event.GetTargetElement();
+            Rml::String id = target->GetId();
+
+            // Stop the event from propagating further.
+            event.StopPropagation();
+
+            OnButtonClicked(id, mouse_x, mouse_y);
+        }
+    }
+
+    // Optional: called when the listener is attached to an element.
+    void OnAttach(Rml::Element* element) override {}
+
+    // Optional: called when the listener is detached. Clean up here.
+    void OnDetach(Rml::Element* element) override {}
+
+private:
+    void OnButtonClicked(const Rml::String& id, int x, int y) { /* ... */ }
+};
+```
+
+Register the listener on an element after loading the document:
+
+```cpp
+// The listener must remain valid until after OnDetach() is called
+// (e.g., until the element or document is destroyed).
+ButtonListener button_listener;
+
+Rml::ElementDocument* doc = context->LoadDocument("hud.rml");
+doc->Show();
+
+// Attach to a specific element.
+Rml::Element* btn = doc->GetElementById("start_button");
+if (btn)
+    btn->AddEventListener("click", &button_listener);
+
+// Attach to the document root to catch events from all children.
+doc->AddEventListener("click", &button_listener);
+
+// Remove when no longer needed.
+btn->RemoveEventListener("click", &button_listener);
+```
+
+<Warning>
+  The `EventListener` object must stay alive until `OnDetach()` is called. `OnDetach()` fires when the element is destroyed or when `RemoveEventListener()` is called with matching arguments. Do not delete the listener before that point.
+</Warning>
+
+You can also attach a listener to the context root to intercept events from every document in the context:
+
+```cpp
+// Listen on the context root — receives bubbled events from all documents.
+context->AddEventListener("click", &button_listener);
+context->RemoveEventListener("click", &button_listener);
+```
+
+## Inline event handlers (RML)
+
+Inline event handlers in RML are attribute values on elements. The attribute name is `on` followed by the event type. The value is an opaque string identifier that your application code maps to a handler.
+
+```xml
+<button onclick="start_game">Play</button>
+<button onclick="open_settings">Settings</button>
+
+<div onmouseover="highlight_card" onmouseout="unhighlight_card">
+    <p>Hover me</p>
+</div>
+
+<form onsubmit="handle_login">
+    <input type="text" name="username" placeholder="Username"/>
+    <input type="password" name="password" placeholder="Password"/>
+    <input type="submit">Login</input>
+</form>
+
+<select name="difficulty" onchange="set_difficulty">
+    <option value="easy">Easy</option>
+    <option value="hard" selected>Hard</option>
+</select>
+```
+
+Inline handlers fire in the bubble phase by default. To listen in the capture phase, append `capture` to the event name:
+
+```xml
+<!-- Capture-phase handler: fires before children process the click -->
+<div oncaptureclick="intercept_all_clicks">
+    <button onclick="child_button_clicked">Child</button>
+</div>
+```
+
+## Event phases
+
+Events propagate in three sequential phases:
+
+<Steps>
+  <Step title="Capture phase">
+    The event travels from the context root down through the ancestor chain towards the target element. Listeners registered with `in_capture_phase = true` fire in this phase.
+  </Step>
+  <Step title="Target phase">
+    The event reaches the target element — the element that originally dispatched the event (for example, the element the mouse is over when a click occurs). Both capture and bubble listeners fire at the target.
+  </Step>
+  <Step title="Bubble phase">
+    The event travels back up the ancestor chain from target to root. Listeners registered with `in_capture_phase = false` (the default) fire in this phase.
+  </Step>
+</Steps>
+
+```cpp
+// Bubble phase listener (default).
+element->AddEventListener("click", &my_listener, false);
+
+// Capture phase listener.
+element->AddEventListener("click", &my_listener, true);
+```
+
+Inside `ProcessEvent`, call `StopPropagation()` to prevent the event from reaching further elements in the current phase, or `StopImmediatePropagation()` to also prevent other listeners on the current element from firing:
+
+```cpp
+void ProcessEvent(Rml::Event& event) override
+{
+    // Let remaining listeners on this element fire, but stop bubbling.
+    event.StopPropagation();
+
+    // Stop everything immediately — no more listeners fire at all.
+    event.StopImmediatePropagation();
+}
+```
+
+You can inspect the current phase and the elements involved:
+
+```cpp
+void ProcessEvent(Rml::Event& event) override
+{
+    Rml::EventPhase phase   = event.GetPhase();         // Capture, Target, or Bubble
+    Rml::Element*   current = event.GetCurrentElement(); // element the listener is on
+    Rml::Element*   target  = event.GetTargetElement();  // original event target
+    Rml::String     type    = event.GetType();           // e.g., "click"
+}
+```
+
+## Common events
+
+The table below covers the most frequently used event types. All events carry a dictionary of parameters accessible via `event.GetParameter<T>(key, default_value)`.
+
+| Event type | Trigger | Key parameters |
+|---|---|---|
+| `click` | Mouse button pressed and released on the element | `mouse_x`, `mouse_y`, `button` |
+| `dblclick` | Two clicks within the double-click interval | `mouse_x`, `mouse_y` |
+| `mousedown` | Mouse button pressed while over the element | `mouse_x`, `mouse_y`, `button` |
+| `mouseup` | Mouse button released | `mouse_x`, `mouse_y`, `button` |
+| `mousemove` | Mouse cursor moved over the element | `mouse_x`, `mouse_y` |
+| `mouseenter` | Mouse cursor entered the element (does not bubble) | `mouse_x`, `mouse_y` |
+| `mouseleave` | Mouse cursor left the element (does not bubble) | `mouse_x`, `mouse_y` |
+| `mousescroll` | Mouse wheel turned | `wheel_delta_x`, `wheel_delta_y` |
+| `keydown` | Key pressed | `key_identifier`, `ctrl_key`, `shift_key`, `alt_key`, `meta_key` |
+| `keyup` | Key released | `key_identifier`, `ctrl_key`, `shift_key`, `alt_key`, `meta_key` |
+| `textinput` | Text character produced by the keyboard | `character` |
+| `focus` | Element received keyboard focus | — |
+| `blur` | Element lost keyboard focus | — |
+| `change` | Form control value changed | `value` |
+| `submit` | Form submitted | name/value pairs of all controls |
+| `drag` | Mouse moved while button is held on a draggable element | `mouse_x`, `mouse_y` |
+| `dragstart` | Drag operation began | — |
+| `dragend` | Drag operation ended | — |
+| `dragdrop` | Dragged element released over a target | — |
+| `animationend` | CSS animation completed one iteration | `animation_name` |
+| `transitionend` | CSS transition completed | `property_name` |
+
+<Tip>
+  The `mouseenter` and `mouseleave` events do not bubble — they fire only on the exact element whose boundary was crossed. If you need to respond to hover state changes in a parent, use the bubbling `mouseover` and `mouseout` events instead, or apply RCSS `:hover` styling.
+</Tip>
+
+## IsMouseInteracting
+
+`Context::IsMouseInteracting()` returns `true` when the mouse is currently hovering over or has activated a UI element. Use this to decide whether to forward mouse input to your game's camera or character controller.
+
+```cpp
+// Each frame after processing mouse input:
+bool consumed_by_ui = !context->IsMouseInteracting();
+
+// A common integration pattern:
+context->ProcessMouseMove(mouse_x, mouse_y, modifier_state);
+context->ProcessMouseButtonDown(0, modifier_state);
+
+if (!context->IsMouseInteracting())
+{
+    // No UI element is under the cursor — let the game handle it.
+    game.HandleMouseButton(mouse_x, mouse_y);
+}
+```
+
+<Note>
+  `IsMouseInteracting()` is based on the last `Process*` calls. It reflects the visual hover and active state, not an element's `pointer-events` property. Set `pointer-events: none` in RCSS on decorative elements that should not intercept mouse input.
+</Note>
+
+<AccordionGroup>
+  <Accordion title="Dispatching events from C++">
+    You can fire custom events directly on any element using `DispatchEvent`. The event bubbles by default.
+
+    ```cpp
+    // Fire a custom event with parameters.
+    Rml::Dictionary params;
+    params["score"] = Rml::Variant(42);
+    element->DispatchEvent("score_updated", params);
+
+    // Fire a non-bubbling, non-interruptible event.
+    element->DispatchEvent("internal_update", params,
+        /*interruptible=*/false, /*bubbles=*/false);
+    ```
+  </Accordion>
+  <Accordion title="Simulating clicks from C++">
+    Call `element->Click()` to simulate a user clicking an element. This generates a `click` event and fires any associated default actions (such as submitting a focused button when Enter is pressed).
+
+    ```cpp
+    Rml::Element* submit = doc->GetElementById("submit_button");
+    if (submit)
+        submit->Click();
+    ```
+  </Accordion>
+</AccordionGroup>

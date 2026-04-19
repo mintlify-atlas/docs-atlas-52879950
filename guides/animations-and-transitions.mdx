@@ -1,0 +1,288 @@
+---
+title: "Animations and transitions in RmlUi"
+description: "Animate UI properties with RCSS transitions and keyframe animations, or drive animations directly from C++ using Element::Animate and AddAnimationKey."
+---
+
+RmlUi supports two RCSS-driven animation mechanisms — transitions and keyframe animations — plus a C++ API for programmatic control. Transitions animate a property when a selector change occurs (for example, on `:hover`). Keyframe animations run continuously or for a set number of iterations and are defined with `@keyframes`. Both systems support the same set of timing functions and can animate any interpolable property, including `transform`.
+
+## Transitions
+
+A transition automatically animates a property from its current value to a new value whenever the value changes due to a class or pseudo-class change.
+
+**Syntax**
+
+```css
+transition: <property> <duration> [<tween>] [<delay>];
+/* or multiple transitions */
+transition: <property1> <duration1>, <property2> <duration2>;
+```
+
+**Hover fade example**
+
+```css
+.button {
+    background-color: #2a2a3e;
+    border-color: #444;
+    opacity: 0.85;
+    /* Animate background, border, and opacity when any of them change. */
+    transition: background-color 0.2s, border-color 0.2s, opacity 0.15s linear;
+}
+
+.button:hover {
+    background-color: #3a3a5e;
+    border-color: #4af;
+    opacity: 1.0;
+}
+
+.button:active {
+    background-color: #1a1a2e;
+}
+```
+
+`transition` on the base selector covers the return journey (mouse-out) as well — the property animates back to the original value.
+
+<Note>
+  Transitions fire when a selector change modifies a property that is listed in `transition`. Programmatic changes via `element->SetProperty()` do not trigger transitions. Use `element->Animate()` for programmatic animation.
+</Note>
+
+## Keyframe animations
+
+Keyframe animations are declared with `@keyframes` and applied to an element with the `animation` property.
+
+**`@keyframes` syntax**
+
+```css
+@keyframes <name> {
+    from { /* or 0% */ }
+    to   { /* or 100% */ }
+    /* optional intermediate stops */
+    50%  { }
+}
+```
+
+**`animation` property syntax**
+
+```css
+animation: <duration> <keyframe-name> [<tween>] [<num-iterations>] [<direction>] [<delay>];
+```
+
+Set `<num-iterations>` to `infinite` to loop indefinitely.
+
+**Pulse example**
+
+```css
+@keyframes pulse {
+    0%   { transform: scale(1.0); opacity: 1.0; }
+    50%  { transform: scale(1.08); opacity: 0.8; }
+    100% { transform: scale(1.0); opacity: 1.0; }
+}
+
+.notification-badge {
+    animation: 1.4s pulse infinite linear;
+}
+```
+
+**Entrance animation example**
+
+```css
+@keyframes slide-in {
+    from { transform: translateX(-80dp); opacity: 0; }
+    to   { transform: translateX(0); opacity: 1; }
+}
+
+.panel {
+    animation: 0.35s slide-in ease-out;
+}
+```
+
+<Tabs>
+  <Tab title="Spin">
+    ```css
+    @keyframes spin {
+        from { transform: rotate(0deg); }
+        to   { transform: rotate(360deg); }
+    }
+
+    .loading-icon {
+        animation: 1s spin infinite linear;
+    }
+    ```
+  </Tab>
+  <Tab title="Bounce">
+    ```css
+    @keyframes bounce {
+        0%   { transform: translateY(0); }
+        40%  { transform: translateY(-18dp); }
+        60%  { transform: translateY(-18dp); }
+        100% { transform: translateY(0); }
+    }
+
+    .alert-icon {
+        animation: 0.6s bounce ease-in-out;
+    }
+    ```
+  </Tab>
+  <Tab title="Fade in/out">
+    ```css
+    @keyframes fade {
+        from { opacity: 0; }
+        to   { opacity: 1; }
+    }
+
+    .overlay {
+        /* Alternate reverses direction each iteration for a loop. */
+        animation: 2s fade infinite alternate linear;
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Animating from C++
+
+Use `element->Animate()` to start a property animation programmatically, and `element->AddAnimationKey()` to add further keyframes after the initial call.
+
+**`Animate` signature** (`Element.h:240`)
+
+```cpp
+bool Animate(
+    const String& property_name,  // e.g. "opacity", "transform"
+    const Property& target_value, // the value to animate toward
+    float duration,               // in seconds
+    Tween tween = Tween{},        // timing function (default: linear)
+    int num_iterations = 1,       // -1 or use Rml::ANIMATION_INFINITE
+    bool alternate_direction = true,
+    float delay = 0.0f,
+    const Property* start_value = nullptr  // null = use current value
+);
+```
+
+**`AddAnimationKey` signature** (`Element.h:248`)
+
+```cpp
+bool AddAnimationKey(
+    const String& property_name,
+    const Property& target_value,
+    float duration,              // additional duration after the previous key
+    Tween tween = Tween{}
+);
+```
+
+**Example: animate opacity in C++**
+
+```cpp
+#include <RmlUi/Core.h>
+
+Rml::Element* panel = document->GetElementById("damage_flash");
+
+// Fade out over 0.4 seconds with a linear ease.
+panel->Animate(
+    "opacity",
+    Rml::Property(0.0f, Rml::Unit::NUMBER),
+    0.4f,
+    Rml::Tween{ Rml::Tween::Linear }
+);
+```
+
+**Example: multi-keyframe transform sequence**
+
+```cpp
+Rml::Element* icon = document->GetElementById("icon");
+
+// Start: current transform (no start_value given).
+// Key 1: move right 40 dp over 0.25 s.
+icon->Animate(
+    "transform",
+    Rml::Property("translateX(40dp)", Rml::Unit::TRANSFORM),
+    0.25f,
+    Rml::Tween{ Rml::Tween::Cubic, Rml::Tween::Out }
+);
+
+// Key 2: fade and return over another 0.25 s.
+icon->AddAnimationKey(
+    "transform",
+    Rml::Property("translateX(0dp)", Rml::Unit::TRANSFORM),
+    0.25f,
+    Rml::Tween{ Rml::Tween::Cubic, Rml::Tween::In }
+);
+```
+
+<Note>
+  Calling `Animate` with the same property name replaces any existing animation on that property. Calling `AddAnimationKey` on a property with no existing animation has no effect.
+</Note>
+
+## Timing functions
+
+Timing functions (called *tweens* in RmlUi) control the acceleration curve of an animation.
+
+| RCSS keyword | `Rml::Tween` type | Description |
+|---|---|---|
+| `linear` | `Tween::Linear` | Constant speed throughout. |
+| `ease` | `Tween::Ease` | Slow start, fast middle, slow end (CSS default). |
+| `ease-in` | `Tween::Cubic, Tween::In` | Slow start, fast end. |
+| `ease-out` | `Tween::Cubic, Tween::Out` | Fast start, slow end. |
+| `ease-in-out` | `Tween::Cubic, Tween::InOut` | Slow start and end, fast middle. |
+| `back-in` | `Tween::Back, Tween::In` | Overshoot slightly at the start. |
+| `back-out` | `Tween::Back, Tween::Out` | Overshoot slightly at the end. |
+| `back-in-out` | `Tween::Back, Tween::InOut` | Overshoot at both ends. |
+| `cubic-bezier(x1,y1,x2,y2)` | — | Custom cubic Bézier curve. |
+| `step(<n>, start\|end)` | — | Discrete step function with `n` steps. |
+
+RmlUi also supports named variants such as `quadratic-in`, `quadratic-out`, `quadratic-in-out`, `sine-in`, `sine-out`, `exponential-in`, and more. In RCSS, omit the `-in`/`-out` suffix to use the `InOut` variant (e.g. `quadratic` = `quadratic-in-out`).
+
+**RCSS examples**
+
+```css
+.tooltip {
+    /* Fast in, bouncy out */
+    transition: opacity 0.25s ease-out, transform 0.3s back-out;
+}
+
+.dial {
+    /* Exact Bézier curve */
+    transition: transform 0.5s cubic-bezier(0.25, 0.1, 0.25, 1.0);
+}
+
+.step-counter {
+    /* Jump in 4 discrete steps at the end of each interval */
+    animation: 2s count-up step(4, end) infinite;
+}
+```
+
+## Transform animations
+
+The `transform` property is fully interpolable, allowing smooth blending between any two transform states. Every transform function supports interpolation, including `rotate3d`, `matrix3d`, and mixed sequences.
+
+```css
+@keyframes fly-in {
+    from {
+        transform: translateY(-60dp) scale(0.85);
+        opacity: 0;
+    }
+    to {
+        transform: translateY(0) scale(1.0);
+        opacity: 1;
+    }
+}
+
+.modal {
+    animation: 0.4s fly-in ease-out;
+}
+```
+
+3D transforms are also fully supported:
+
+```css
+@keyframes card-flip {
+    from { transform: rotateY(0deg); }
+    to   { transform: rotateY(180deg); }
+}
+
+.card {
+    perspective: 600dp;
+    animation: 0.6s card-flip linear;
+}
+```
+
+<Note>
+  3D transforms and clip masks require a renderer that supports those features. The OpenGL 3 and DirectX 12 reference renderers both support transforms. Check the [backends table](/guides/backends) to confirm the capabilities of your chosen renderer.
+</Note>

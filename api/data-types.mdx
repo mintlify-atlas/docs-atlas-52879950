@@ -1,0 +1,209 @@
+---
+title: "Data binding type registration"
+description: "Register custom C++ structs, arrays, and scalar types with RmlUi's DataTypeRegister so they can be bound and accessed in data model expressions."
+---
+
+RmlUi's data binding system natively understands arithmetic types (`int`, `float`, `bool`, …) and `Rml::String`. To use any other C++ type in a data model — a struct, an enum, or a container — you must first register it with the type register through the `DataModelConstructor`. Registration is per-context: a type registered on one context's model is available to all models within that context, but not to other contexts.
+
+## Built-in scalar types
+
+The following types are registered automatically and require no manual registration:
+
+- All arithmetic types: `bool`, `int`, `float`, `double`, `unsigned int`, etc.
+- `Rml::String`
+
+## Registering structs
+
+Use `DataModelConstructor::RegisterStruct<T>()` to register a class or struct. The call returns a `StructHandle<T>` that you use to declare which members are accessible from RML.
+
+### RegisterStruct
+
+```cpp
+template <typename T>
+StructHandle<T> DataModelConstructor::RegisterStruct();
+```
+
+<ResponseField name="return" type="StructHandle<T>">
+  A handle for declaring member bindings. The handle is invalid (falsy) if the type was already registered.
+</ResponseField>
+
+### StructHandle::RegisterMember
+
+Once you have a `StructHandle<T>`, call `RegisterMember` for each field you want to expose. RmlUi resolves member access in RML expressions (for example `player.name`) by looking up registered members on the struct definition.
+
+**By member pointer:**
+
+<ParamField body="name" type="const String&">
+  The member name as used in RML expressions.
+</ParamField>
+
+<ParamField body="member" type="MemberType T::*">
+  Pointer-to-member for the field. The field type must itself be a registered type or a built-in scalar.
+</ParamField>
+
+```cpp
+template <typename MemberType>
+bool StructHandle<T>::RegisterMember(
+    const String& name,
+    MemberType T::* member);
+```
+
+**By getter/setter member functions:**
+
+<ParamField body="name" type="const String&">
+  The member name as used in RML expressions.
+</ParamField>
+
+<ParamField body="getter" type="MemberGetterFunc<T, ReturnType>">
+  A `ReturnType (T::*)()` member function that returns the field value.
+</ParamField>
+
+<ParamField body="setter" type="MemberSetterFunc<T, AssignType>">
+  A `void (T::*)(AssignType)` member function that sets the field value. Optional — omit for read-only access.
+</ParamField>
+
+```cpp
+template <typename ReturnType, typename AssignType>
+bool StructHandle<T>::RegisterMember(
+    const String& name,
+    MemberGetterFunc<T, ReturnType> getter,
+    MemberSetterFunc<T, AssignType> setter = {});
+```
+
+**By free get/set callbacks:**
+
+<ParamField body="name" type="const String&">
+  The member name as used in RML expressions.
+</ParamField>
+
+<ParamField body="get_func" type="MemberGetFunc<T>">
+  `void (T::*)(Variant&)` — write the current value into the `Variant`.
+</ParamField>
+
+<ParamField body="set_func" type="MemberSetFunc<T>">
+  `void (T::*)(const Variant&)` — read the new value from the `Variant`. Optional.
+</ParamField>
+
+```cpp
+bool StructHandle<T>::RegisterMember(
+    const String& name,
+    MemberGetFunc<T> get_func,
+    MemberSetFunc<T> set_func = {});
+```
+
+## Registering arrays
+
+Use `DataModelConstructor::RegisterArray<Container>()` to make `std::vector<T>` (or any container with `size()` and `begin()`) available as an RML array. RML iterates the container using `data-for`.
+
+```cpp
+template <typename Container>
+bool DataModelConstructor::RegisterArray();
+```
+
+<ResponseField name="return" type="bool">
+  `true` on success. Returns `false` if the container type was already registered, or if `Container::value_type` has not been registered yet.
+</ResponseField>
+
+Register the element type first if it is not a built-in scalar:
+
+```cpp
+// Element type must be registered before the container.
+auto item_handle = constructor.RegisterStruct<Item>();
+item_handle.RegisterMember("label", &Item::label);
+item_handle.RegisterMember("value", &Item::value);
+
+constructor.RegisterArray<std::vector<Item>>();
+```
+
+## Registering scalar functions
+
+`RegisterScalar<T>` registers a type that can be converted to and from `Rml::Variant` via explicit get and set functions. This is the right tool for enums and any type not directly constructible from a `Variant`.
+
+<ParamField body="get_func" type="DataTypeGetFunc<T>">
+  `void(const T&, Variant&)` — serialize a value of type `T` into a `Variant` for use in RML expressions.
+</ParamField>
+
+<ParamField body="set_func" type="DataTypeSetFunc<T>">
+  `void(T&, const Variant&)` — deserialize a `Variant` back into `T` when an RML expression writes to the variable. Pass `{}` for read-only types.
+</ParamField>
+
+```cpp
+template <typename T>
+bool DataModelConstructor::RegisterScalar(
+    DataTypeGetFunc<T> get_func,
+    DataTypeSetFunc<T> set_func = {});
+```
+
+<ResponseField name="return" type="bool">
+  `true` on success. Returns `false` if the type was already registered (or is a built-in arithmetic type, which cannot be overridden).
+</ResponseField>
+
+## Complete example
+
+The following example registers a struct `Item` with a string label and an integer count, places a vector of `Item` objects into a data model, and binds an event callback that appends a new item.
+
+```cpp
+#include <RmlUi/Core.h>
+#include <vector>
+
+// ----- C++ data -----
+struct Item {
+    Rml::String label;
+    int         count = 0;
+};
+
+std::vector<Item> inventory = {{"Sword", 1}, {"Shield", 2}};
+
+// ----- Setup (called once after context creation) -----
+Rml::DataModelConstructor constructor = context->CreateDataModel("inventory_model");
+if (!constructor)
+    return;
+
+// 1. Register the struct and its members.
+auto item_struct = constructor.RegisterStruct<Item>();
+item_struct.RegisterMember("label", &Item::label);
+item_struct.RegisterMember("count", &Item::count);
+
+// 2. Register std::vector<Item> as an array.
+constructor.RegisterArray<std::vector<Item>>();
+
+// 3. Bind the top-level variable.
+constructor.Bind("inventory", &inventory);
+
+// 4. Bind an event callback for an "Add item" button.
+constructor.BindEventCallback("add_item",
+    [](Rml::DataModelHandle handle, Rml::Event&, const Rml::VariantList& args) {
+        Rml::String new_label = args.empty() ? "New Item" : args[0].Get<Rml::String>();
+        inventory.push_back({new_label, 1});
+        handle.DirtyVariable("inventory");
+    });
+
+Rml::DataModelHandle model = constructor.GetModelHandle();
+```
+
+```xml
+<!-- RML template -->
+<div data-model="inventory_model">
+  <ul>
+    <li data-for="item : inventory">
+      {{ item.label }} ×{{ item.count }}
+    </li>
+  </ul>
+  <button data-event-click="add_item('Potion')">Add Potion</button>
+</div>
+```
+
+## Type registration rules
+
+| Type | Registration required |
+|------|-----------------------|
+| `bool`, `int`, `float`, `double`, `unsigned int`, etc. | No — registered automatically |
+| `Rml::String` | No — registered automatically |
+| Enums | Yes — use `RegisterScalar` with explicit get/set |
+| Structs and classes | Yes — use `RegisterStruct` |
+| `std::vector<BuiltinType>` | Yes — use `RegisterArray` |
+| `std::vector<CustomStruct>` | Yes — register the struct first, then the array |
+
+<Note>
+  Data models must be created and accessed from the same thread that calls `Context::Update()`. RmlUi does not synchronise data model access across threads. If your game logic runs on a separate thread, copy updated values to a staging buffer on that thread and swap them into the bound variables on the render/update thread before calling `Update()`.
+</Note>

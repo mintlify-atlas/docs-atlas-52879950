@@ -1,0 +1,69 @@
+---
+title: "What is RmlUi?"
+description: "RmlUi is a C++ HTML/CSS user interface library for games and apps that generates geometry for your custom renderer — no browser required."
+---
+
+RmlUi is a C++ user interface library built on HTML and CSS standards, designed for games and real-time applications. It parses RML (an HTML-like markup language) and RCSS (a CSS-like style language), runs layout, and outputs vertices, indices, and draw commands for your application to render. There is no built-in renderer and no JavaScript engine: RmlUi gives you full C++ control with a familiar authoring model.
+
+## Core architecture
+
+RmlUi is built around three central concepts:
+
+**Bring your own renderer.** RmlUi never draws pixels itself. Instead, it calls methods on your `Rml::RenderInterface` implementation — passing compiled geometry, textures, and scissor state — and your code issues the actual draw calls. This means RmlUi works with any graphics API: OpenGL, Vulkan, DirectX, Metal, or a fully custom renderer.
+
+**RML and RCSS.** Documents are authored in RML, an XHTML1-based format extended with HTML5 elements like `<input>`, `<textarea>`, and `<select>`. Styling is done in RCSS, which follows CSS2 closely and adds CSS3 features plus RmlUi-specific extensions. Your existing web-design knowledge transfers directly.
+
+**Contexts.** A `Rml::Context` is the root container for a set of documents. It owns the element tree, handles input dispatch, drives animations, and manages the render state for one logical viewport. Multiple contexts can coexist — for example, one for a heads-up display and another for an in-game menu. You call `context->Update()` and `context->Render()` each frame.
+
+## Key features
+
+<CardGroup cols={2}>
+  <Card title="Layout engine" icon="table-columns">
+    Block, inline, and flexbox layout computed in C++. No browser dependency. Supports CSS transforms, border-radius, overflow clipping, and multi-column text.
+  </Card>
+  <Card title="Data binding" icon="arrows-rotate">
+    Model-view-controller data binding lets you bind C++ variables directly to document attributes. Changes propagate automatically in both directions.
+  </Card>
+  <Card title="Pre-built backends" icon="microchip">
+    Ready-made renderer and platform implementations for OpenGL 2/3, Vulkan, DirectX 12, SDL, SFML, GLFW, and Win32 — use them as-is or as a starting point.
+  </Card>
+  <Card title="Extensibility" icon="puzzle-piece">
+    Plugin points for custom decorators, a replaceable font engine, a Lua scripting plugin, SVG images, and Lottie animations. Hooks integrate cleanly into existing projects.
+  </Card>
+</CardGroup>
+
+## Conformance
+
+RmlUi targets the most common and familiar features of HTML and CSS without aiming for full specification compliance. Documents should be authored specifically for RmlUi, but web-design experience transfers well.
+
+RmlUi supports most of CSS2 plus these CSS3 features:
+
+- **Animations and transitions** — property-based animations and CSS transition declarations
+- **Transforms** — 2D and 3D transforms with full interpolation support
+- **Flexbox layout** — the CSS Flexible Box model
+- **Media queries** — respond to viewport dimensions and custom themes
+- **Border radius** — `border-radius` on any element
+- **Box shadows and mask images** — `box-shadow` and `mask-image` properties
+- **Gradients** — linear, radial, and conic gradients as decorators
+- **Filters and backdrop filters** — all standard CSS filter functions (blur, drop-shadow, brightness, contrast, and more)
+
+Supported HTML elements include `<input>`, `<textarea>`, `<select>`, and the full range of structural and text-level elements. See the [RCSS property index](https://mikke89.github.io/RmlUiDoc/pages/rcss/property_index.html) and [RML element index](https://mikke89.github.io/RmlUiDoc/pages/rml/element_index.html) for complete coverage.
+
+## RmlUi vs. a web browser
+
+| | RmlUi | Web browser |
+|---|---|---|
+| Renderer | Your code (BYO) | Built-in |
+| JavaScript | None (Lua plugin optional) | Full engine |
+| Binary size | Fractions of a browser | Hundreds of MB |
+| Update loop | Caller-controlled | Event-driven |
+| Integration | C++ API, no subprocess | Embedding API or IPC |
+| CSS coverage | Most of CSS2 + key CSS3 | Full living standard |
+
+RmlUi runs entirely as a result of calls from your code. It never spawns background threads or processes on its own, and it has no opinion about your windowing system, file I/O, or font loading — all of those are replaceable interfaces.
+
+<Note>
+  RmlUi compiles down to a fraction of the size needed to embed a full web browser, making it practical for shipping in games and embedded applications where binary size matters.
+</Note>
+
+Ready to add RmlUi to your project? Start with the [installation guide](/getting-started/installation).

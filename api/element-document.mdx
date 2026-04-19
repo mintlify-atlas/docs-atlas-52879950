@@ -1,0 +1,228 @@
+---
+title: 'ElementDocument API reference'
+description: 'Reference for Rml::ElementDocument — the document root class that extends Element with show/hide, title, style sheet reload, and element creation.'
+---
+
+`Rml::ElementDocument` represents the root element of a loaded RML document. It extends `Rml::Element` and adds document-level operations such as showing, hiding, and closing the document, managing its title and style sheet, and creating new elements.
+
+<Note>
+  `ElementDocument` inherits all methods from `Rml::Element`. See the [Element API reference](/api/element) for the full inherited surface, including style, attributes, children, DOM queries, events, and animations.
+</Note>
+
+Documents are created and owned by a `Context`. Use `Context::LoadDocument()`, `Context::LoadDocumentFromMemory()`, or `Context::CreateDocument()` to obtain one.
+
+---
+
+## Visibility
+
+### `Show`
+
+Makes the document visible and optionally sets its modal state and focus.
+
+<ParamField path="modal_flag" type="ModalFlag" default="ModalFlag::None">
+  Controls whether this document enters modal mode:
+
+  | Value | Behaviour |
+  |---|---|
+  | `ModalFlag::None` | Removes any existing modal state. |
+  | `ModalFlag::Modal` | Sets modal mode — other documents cannot receive focus. |
+  | `ModalFlag::Keep` | Preserves the current modal state. |
+</ParamField>
+
+<ParamField path="focus_flag" type="FocusFlag" default="FocusFlag::Auto">
+  Controls which element receives focus when the document is shown:
+
+  | Value | Behaviour |
+  |---|---|
+  | `FocusFlag::None` | No element is focused. |
+  | `FocusFlag::Document` | The document root receives focus. |
+  | `FocusFlag::Keep` | Restores focus to the last focused element in the document. |
+  | `FocusFlag::Auto` | Focuses the first element with the `autofocus` attribute, or falls back to the document root. |
+</ParamField>
+
+<ParamField path="scroll_flag" type="ScrollFlag" default="ScrollFlag::Auto">
+  Controls whether the focused element is scrolled into view:
+
+  | Value | Behaviour |
+  |---|---|
+  | `ScrollFlag::None` | Never scrolls on show. |
+  | `ScrollFlag::Auto` | Scrolls the focused element into view, if applicable. |
+</ParamField>
+
+```cpp
+// Show as a modal dialog, focusing the first autofocus element.
+doc->Show(Rml::ModalFlag::Modal, Rml::FocusFlag::Auto);
+
+// Show non-modally, restoring the previously focused element.
+doc->Show(Rml::ModalFlag::None, Rml::FocusFlag::Keep);
+```
+
+---
+
+### `Hide`
+
+Hides the document without unloading it. The document remains in the context and can be shown again with `Show()`.
+
+```cpp
+doc->Hide();
+```
+
+---
+
+### `Close`
+
+Closes and unloads the document. Destruction is deferred until the next call to `Context::Update()`.
+
+```cpp
+doc->Close();
+```
+
+<Warning>
+  Do not access the document pointer after calling `Close()`. The pointer becomes dangling after the next `Context::Update()`.
+</Warning>
+
+---
+
+## Title
+
+### `GetTitle`
+
+Returns the document's title, as set by the `<title>` tag or `SetTitle()`.
+
+<ResponseField name="return" type="const String&">
+  The document's title string.
+</ResponseField>
+
+---
+
+### `SetTitle`
+
+Sets the document's title.
+
+<ParamField path="title" type="const String&" required>
+  The new title string.
+</ParamField>
+
+---
+
+## Source
+
+### `GetSourceURL`
+
+Returns the URL or path used to load this document.
+
+<ResponseField name="return" type="const String&">
+  The source URL, or `"[document from memory]"` for documents created from a string.
+</ResponseField>
+
+---
+
+## Element creation
+
+These methods create detached elements owned by this document. Attach them to the tree with `Element::AppendChild()` or `Element::InsertBefore()`.
+
+### `CreateElement`
+
+Creates a new element with the given tag name.
+
+<ParamField path="name" type="const String&" required>
+  The tag name of the element to create (e.g. `"div"`, `"button"`).
+</ParamField>
+
+<ResponseField name="return" type="ElementPtr">
+  Owning pointer to the new element, or an empty pointer if creation failed.
+</ResponseField>
+
+```cpp
+Rml::ElementPtr btn = doc->CreateElement("button");
+btn->SetInnerRML("Click me");
+doc->GetElementById("container")->AppendChild(std::move(btn));
+```
+
+---
+
+### `CreateTextNode`
+
+Creates a text node with the given string content.
+
+<ParamField path="text" type="const String&" required>
+  The text content for the new node.
+</ParamField>
+
+<ResponseField name="return" type="ElementPtr">
+  Owning pointer to the new text element.
+</ResponseField>
+
+---
+
+## Modal state
+
+### `IsModal`
+
+Returns whether the document is currently displaying in modal mode.
+
+<ResponseField name="return" type="bool">
+  `true` if the document is in modal mode and other documents cannot receive focus.
+</ResponseField>
+
+---
+
+## Style sheet
+
+### `ReloadStyleSheet`
+
+Reloads the document's style sheet from its original source files. Styles from `<style>` tags and external style sheets are re-evaluated; inline `style` attributes are not affected.
+
+<Note>
+  The source URL used to originally load the document must still point to a valid RML file.
+</Note>
+
+```cpp
+doc->ReloadStyleSheet();
+```
+
+---
+
+## Context
+
+### `GetContext`
+
+Returns the context this document belongs to.
+
+<ResponseField name="return" type="Context*">
+  The owning context.
+</ResponseField>
+
+---
+
+## Stacking
+
+### `PullToFront`
+
+Moves this document to the top of the document rendering stack. Equivalent to calling `Context::PullDocumentToFront(doc)`.
+
+---
+
+### `PushToBack`
+
+Moves this document to the bottom of the document rendering stack. Equivalent to calling `Context::PushDocumentToBack(doc)`.
+
+---
+
+## Inherited Element API
+
+`ElementDocument` inherits the full public API of `Rml::Element`. The most commonly used inherited methods include:
+
+| Category | Methods |
+|---|---|
+| Classes | `SetClass`, `IsClassSet`, `SetClassNames`, `GetClassNames` |
+| Style | `SetProperty`, `RemoveProperty`, `GetProperty`, `GetComputedValues` |
+| Attributes | `SetAttribute`, `GetAttribute`, `HasAttribute`, `RemoveAttribute` |
+| Children | `AppendChild`, `InsertBefore`, `ReplaceChild`, `RemoveChild`, `GetChild`, `GetNumChildren` |
+| DOM queries | `GetElementById`, `GetElementsByTagName`, `QuerySelector`, `QuerySelectorAll` |
+| Content | `GetInnerRML`, `SetInnerRML` |
+| Events | `AddEventListener`, `RemoveEventListener`, `DispatchEvent` |
+| Focus | `Focus`, `Blur` |
+| Geometry | `GetAbsoluteOffset`, `GetClientWidth`, `GetClientHeight`, `GetScrollLeft`, `GetScrollTop` |
+
+See the [Element API reference](/api/element) for full documentation of each method.

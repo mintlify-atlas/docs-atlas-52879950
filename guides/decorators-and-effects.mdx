@@ -1,0 +1,294 @@
+---
+title: "Decorators and visual effects in RmlUi"
+description: "Apply visual effects to RmlUi elements using built-in decorators, CSS-compatible filters, box shadows, and custom decorator plugins via the C++ API."
+---
+
+RmlUi's decorator system provides a flexible way to paint visual effects behind any element's content without touching the element's layout. Decorators are applied through the RCSS `decorator` property and can stack multiple effects by separating them with commas. In addition to decorators, RmlUi supports CSS-compatible rendering features such as `box-shadow`, `filter`, `backdrop-filter`, `border-radius`, and `mask-image`.
+
+## Built-in decorators
+
+All built-in decorators are referenced by name in the `decorator` RCSS property.
+
+### `image`
+
+Stretches a single texture or sprite over the element's paint area.
+
+```css
+/* Texture file path */
+.icon { decorator: image( /assets/icon.tga ); }
+
+/* Named sprite from a @spritesheet */
+.close-button { decorator: image( btn-close ); }
+
+/* With image-color tint */
+.tinted {
+    decorator: image( /assets/panel.tga );
+    image-color: #ff8844;
+}
+```
+
+### `tiled-horizontal`
+
+Three-region horizontal tile: fixed left and right edges, stretched centre.
+
+```css
+button {
+    decorator: tiled-horizontal( btn-left, btn-centre, btn-right );
+}
+```
+
+### `tiled-vertical`
+
+Three-region vertical tile: fixed top and bottom edges, stretched centre.
+
+```css
+.scrollbar-track {
+    decorator: tiled-vertical( track-top, track-mid, track-bottom );
+}
+```
+
+### `tiled-box`
+
+Nine-region (3 × 3) grid: corners are fixed, edges are tiled, centre is stretched.
+
+```css
+.window {
+    decorator: tiled-box(
+        win-tl,  win-t,  win-tr,
+        win-l,   win-c,  win-r,
+        win-bl,  win-b,  win-br
+    );
+}
+```
+
+### `ninepatch`
+
+Similar to `tiled-box` but driven by a single sprite with an inner region defined separately. Takes an outer sprite, an inner sprite, and an image scale factor.
+
+```css
+.tooltip {
+    decorator: ninepatch( tooltip-outer, tooltip-inner, 1.0 );
+}
+```
+
+### Gradient decorators
+
+RmlUi supports linear, radial, and conic gradients as decorators. These require a renderer with shader support (OpenGL 3 or DirectX 12).
+
+```css
+/* Vertical gradient: top colour to bottom colour */
+.header {
+    decorator: vertical-gradient( #415857 #5990a3 );
+}
+
+/* Horizontal gradient */
+.alert {
+    decorator: horizontal-gradient( #db6565 #f1b58a );
+}
+
+/* Linear gradient with angle and multiple stops */
+.badge {
+    decorator: linear-gradient( 135deg, #1a237e 0%, #283593 50%, #3949ab 100% );
+}
+
+/* Radial gradient */
+.spotlight {
+    decorator: radial-gradient( circle at center, #ffffff40 0%, #00000000 70% );
+}
+
+/* Conic gradient */
+.pie-chart {
+    decorator: conic-gradient( from 0deg, #e74c3c 0% 33%, #3498db 33% 66%, #2ecc71 66% 100% );
+}
+```
+
+### Stacking decorators
+
+Multiple decorators can be applied to one element by separating them with commas. They are painted back-to-front.
+
+```css
+.hero-panel {
+    decorator:
+        image( hero-overlay ),                            /* top */
+        vertical-gradient( #1a1a2e80 #0d0d1a ),          /* middle */
+        image( hero-background );                         /* bottom */
+}
+```
+
+## CSS-compatible effects
+
+These properties follow CSS 3 semantics and are applied after the decorator layer.
+
+### `box-shadow`
+
+Draws one or more shadows behind the element's border box.
+
+```css
+.card {
+    box-shadow: 0 4dp 12dp #00000060;
+}
+
+/* Multiple shadows */
+.elevated {
+    box-shadow:
+        0 2dp 4dp  #00000040,
+        0 8dp 24dp #00000060;
+}
+
+/* Inset shadow */
+.inset-panel {
+    box-shadow: inset 0 2dp 6dp #00000080;
+}
+```
+
+### `border-radius`
+
+Clips the element and its children to a rounded rectangle.
+
+```css
+.panel       { border-radius: 8dp; }
+.pill-button { border-radius: 50%; }
+.card        { border-radius: 4dp 4dp 0 0; }  /* top corners only */
+```
+
+### `mask-image`
+
+Masks the element using a second image or gradient as an alpha mask.
+
+```css
+.faded-list {
+    mask-image: linear-gradient( to bottom, white 60%, transparent 100% );
+}
+```
+
+## Filter functions
+
+The `filter` property applies post-processing effects to the rendered element (including all of its children). `backdrop-filter` applies the same effects to the content rendered behind the element.
+
+```css
+/* Single filter */
+.blurred-bg { backdrop-filter: blur(8dp); }
+
+/* Multiple filters, applied left-to-right */
+.frost-glass {
+    backdrop-filter: blur(12dp) brightness(0.9);
+}
+```
+
+Supported filter functions:
+
+| Function | Description |
+|---|---|
+| `blur(<length>)` | Gaussian blur. `<length>` is the blur radius in `dp` or `px`. |
+| `brightness(<amount>)` | Multiplies luminance. `1` is unchanged; `0` is black; `2` is double brightness. |
+| `contrast(<amount>)` | Adjusts contrast. `1` unchanged; values above `1` increase contrast. |
+| `drop-shadow(<x> <y> <blur> <color>)` | Shadow that follows the alpha channel of the element. |
+| `grayscale(<amount>)` | Desaturates. `0` is unchanged; `1` is fully grey. |
+| `hue-rotate(<angle>)` | Rotates the hue wheel. `0deg` is unchanged; `180deg` inverts hues. |
+| `invert(<amount>)` | Inverts colours. `0` is unchanged; `1` is fully inverted. |
+| `opacity(<amount>)` | Adjusts transparency. `0` is invisible; `1` is fully opaque. |
+| `saturate(<amount>)` | Adjusts colour saturation. `0` is grey; `1` is unchanged; `2` is double. |
+| `sepia(<amount>)` | Applies a sepia tone. `0` is unchanged; `1` is full sepia. |
+
+```css
+.disabled-button {
+    filter: grayscale(0.8) opacity(0.6);
+}
+
+.danger-overlay {
+    filter: hue-rotate(180deg) saturate(1.5);
+}
+
+.icon-shadow {
+    filter: drop-shadow(2dp 3dp 4dp #000000aa);
+}
+```
+
+<Note>
+  `filter`, `backdrop-filter`, `box-shadow`, and gradient decorators require a renderer that supports shaders and render-to-texture. The OpenGL 3 and DirectX 12 reference renderers support all of these. The OpenGL 2, Vulkan, and SDL GPU renderers do not support filters. Check your renderer's capabilities before relying on these effects.
+</Note>
+
+## Custom decorators
+
+Implement a custom decorator by subclassing `Rml::Decorator` and `Rml::DecoratorInstancer`, then register the instancer with the factory.
+
+### `Rml::Decorator`
+
+Override the three pure virtual methods:
+
+```cpp
+#include <RmlUi/Core/Decorator.h>
+
+class FlashDecorator : public Rml::Decorator {
+public:
+    // Called once per decorated element to allocate per-element data.
+    // Return INVALID_DECORATORDATAHANDLE if no per-element state is needed.
+    Rml::DecoratorDataHandle GenerateElementData(
+        Rml::Element* element,
+        Rml::BoxArea paint_area) const override
+    {
+        // Allocate your own data structure, cast the pointer to a handle.
+        auto* data = new FlashData{ element };
+        return reinterpret_cast<Rml::DecoratorDataHandle>(data);
+    }
+
+    // Called when the element is destroyed or the decorator is removed.
+    void ReleaseElementData(
+        Rml::DecoratorDataHandle element_data) const override
+    {
+        delete reinterpret_cast<FlashData*>(element_data);
+    }
+
+    // Called every frame to render the decorator.
+    void RenderElement(
+        Rml::Element* element,
+        Rml::DecoratorDataHandle element_data) const override
+    {
+        // Submit geometry through element->GetRenderManager().
+    }
+};
+```
+
+### `Rml::DecoratorInstancer`
+
+The instancer parses RCSS property values and returns a shared decorator instance.
+
+```cpp
+#include <RmlUi/Core/Decorator.h>
+
+class FlashDecoratorInstancer : public Rml::DecoratorInstancer {
+public:
+    FlashDecoratorInstancer()
+    {
+        // Register RCSS properties this decorator accepts.
+        RegisterProperty("color", "#ffffff").AddParser("color");
+        RegisterProperty("speed", "1.0").AddParser("number");
+    }
+
+    Rml::SharedPtr<Rml::Decorator> InstanceDecorator(
+        const Rml::String& /*name*/,
+        const Rml::PropertyDictionary& properties,
+        const Rml::DecoratorInstancerInterface& /*interface*/) override
+    {
+        auto decorator = Rml::MakeShared<FlashDecorator>();
+        // Read declared properties and configure the decorator.
+        return decorator;
+    }
+};
+```
+
+**Registration**
+
+```cpp
+// Register once during application initialisation, before loading documents.
+auto instancer = Rml::MakeShared<FlashDecoratorInstancer>();
+Rml::Factory::RegisterDecoratorInstancer("flash", instancer);
+```
+
+**RCSS usage**
+
+```css
+.damage-indicator {
+    decorator: flash( color: #ff4444; speed: 3.0; );
+}
+```

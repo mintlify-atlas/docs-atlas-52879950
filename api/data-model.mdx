@@ -1,0 +1,300 @@
+---
+title: "DataModelConstructor and DataModelHandle API"
+description: "Create and manage RmlUi data models in C++: bind variables, functions, and event callbacks, then synchronise changes with DirtyVariable."
+---
+
+RmlUi's data binding system links C++ data to RML templates. You create a data model through `Context::CreateDataModel`, which returns a `DataModelConstructor`. Use the constructor to declare all bindings, then call `GetModelHandle()` to get a `DataModelHandle` for ongoing synchronisation. Both types are lightweight value types that are safe to copy and store.
+
+## DataModelConstructor
+
+`DataModelConstructor` is returned by `Context::CreateDataModel(name)`. Use it at setup time to declare every variable, function, and event callback the model exposes to RML. Construct a model once per context; do not call `CreateDataModel` again for the same name.
+
+### operator bool
+
+```cpp
+explicit operator bool();
+```
+
+<ResponseField name="return" type="bool">
+  `true` if the constructor refers to a valid model and type register. A default-constructed `DataModelConstructor` is falsy. Check this before calling any other method.
+</ResponseField>
+
+---
+
+### GetModelHandle
+
+```cpp
+DataModelHandle GetModelHandle() const;
+```
+
+<ResponseField name="return" type="DataModelHandle">
+  A handle to the model being constructed. Store this handle; it is your only way to call `DirtyVariable` after setup is complete.
+</ResponseField>
+
+---
+
+### Bind
+
+Binds a pointer to a C++ variable so it becomes accessible in RML data expressions.
+
+<ParamField body="name" type="const String&">
+  The name used in RML data attributes, for example `"score"` maps to `data-value="score"`.
+</ParamField>
+
+<ParamField body="ptr" type="T*">
+  Pointer to the C++ variable. Must remain valid for the entire lifetime of the data model. Built-in arithmetic types and `Rml::String` are registered automatically. Custom struct and container types must be registered first with `RegisterStruct` or `RegisterArray`.
+</ParamField>
+
+```cpp
+template <typename T>
+bool Bind(const String& name, T* ptr);
+```
+
+<ResponseField name="return" type="bool">
+  `true` if the binding was registered successfully. Returns `false` if the name is already bound or the type has not been registered.
+</ResponseField>
+
+---
+
+### BindFunc
+
+Binds a named variable backed by getter and setter callbacks instead of a raw pointer. Useful for computed values or properties that cannot be exposed as a simple pointer.
+
+<ParamField body="name" type="const String&">
+  The variable name visible in RML.
+</ParamField>
+
+<ParamField body="get_func" type="DataGetFunc">
+  `void(Variant&)` — called by RmlUi when it needs the current value. Write the value into the `Variant` argument.
+</ParamField>
+
+<ParamField body="set_func" type="DataSetFunc">
+  `void(const Variant&)` — called when an RML expression writes to the variable. Pass an empty `DataSetFunc{}` to make the variable read-only.
+</ParamField>
+
+```cpp
+bool BindFunc(
+    const String& name,
+    DataGetFunc get_func,
+    DataSetFunc set_func = {});
+```
+
+<ResponseField name="return" type="bool">
+  `true` on success.
+</ResponseField>
+
+---
+
+### BindEventCallback
+
+Registers a named callback that RML can invoke from event attributes such as `data-event-click`.
+
+<ParamField body="name" type="const String&">
+  The callback name as referenced in RML (for example `"on_submit"`).
+</ParamField>
+
+<ParamField body="event_func" type="DataEventFunc">
+  `void(DataModelHandle, Event&, const VariantList&)` — the function to invoke when the event fires. The `VariantList` carries any arguments passed from the RML expression.
+</ParamField>
+
+```cpp
+bool BindEventCallback(
+    const String& name,
+    DataEventFunc event_func);
+```
+
+A convenience template overload accepts a member function pointer and object pointer:
+
+```cpp
+template <typename T>
+bool BindEventCallback(
+    const String& name,
+    DataEventMemberFunc<T> member_func,
+    T* object_pointer);
+```
+
+<ResponseField name="return" type="bool">
+  `true` on success.
+</ResponseField>
+
+---
+
+### RegisterStruct
+
+Registers a C++ struct or class so its members can be accessed from RML. Call this before binding any variable of the struct type.
+
+```cpp
+template <typename T>
+StructHandle<T> RegisterStruct();
+```
+
+<ResponseField name="return" type="StructHandle<T>">
+  A handle used to register individual members. Call `StructHandle::RegisterMember` on the returned handle for each field you want to expose.
+</ResponseField>
+
+---
+
+### RegisterArray
+
+Registers a container type (such as `std::vector<T>`) as an array. The element type `T` must already be registered if it is not a built-in scalar.
+
+```cpp
+template <typename Container>
+bool RegisterArray();
+```
+
+<ResponseField name="return" type="bool">
+  `true` if the container type was registered. Returns `false` if it was already registered or the element type is not registered.
+</ResponseField>
+
+---
+
+### RegisterScalar
+
+Registers a custom type with explicit get and set functions so it can be converted to and from `Rml::Variant`. Use this for enums or types that are not directly assignable from `Variant`.
+
+<ParamField body="get_func" type="DataTypeGetFunc<T>">
+  `void(const T&, Variant&)` — converts a value of type `T` into a `Variant`.
+</ParamField>
+
+<ParamField body="set_func" type="DataTypeSetFunc<T>">
+  `void(T&, const Variant&)` — converts a `Variant` back into `T`. Optional.
+</ParamField>
+
+```cpp
+template <typename T>
+bool RegisterScalar(
+    DataTypeGetFunc<T> get_func,
+    DataTypeSetFunc<T> set_func = {});
+```
+
+<ResponseField name="return" type="bool">
+  `true` on success.
+</ResponseField>
+
+---
+
+### RegisterTransformFunc
+
+Registers a named transform function callable in RML data expressions via the pipe operator (for example `score | format_score`).
+
+<ParamField body="name" type="const String&">
+  The function name as it appears in RML expressions.
+</ParamField>
+
+<ParamField body="transform_func" type="DataTransformFunc">
+  `Variant(const VariantList&)` — receives the piped value and any additional arguments; returns the transformed result.
+</ParamField>
+
+```cpp
+void RegisterTransformFunc(
+    const String& name,
+    DataTransformFunc transform_func);
+```
+
+## DataModelHandle
+
+`DataModelHandle` is a lightweight reference to a data model. Obtain one by calling `DataModelConstructor::GetModelHandle()` or `Context::GetDataModel(name)`. Keep it alongside the C++ data it represents and call `DirtyVariable` whenever that data changes.
+
+### operator bool
+
+```cpp
+explicit operator bool();
+```
+
+<ResponseField name="return" type="bool">
+  `true` if the handle refers to a live model. A default-constructed `DataModelHandle` or a handle obtained after `Context::RemoveDataModel` is falsy.
+</ResponseField>
+
+---
+
+### DirtyVariable
+
+<ParamField body="variable_name" type="const String&">
+  The name of the variable as registered with `Bind` or `BindFunc`. RmlUi re-evaluates all RML expressions that reference this variable on the next `Context::Update()`.
+</ParamField>
+
+```cpp
+void DirtyVariable(const String& variable_name);
+```
+
+---
+
+### DirtyAllVariables
+
+```cpp
+void DirtyAllVariables();
+```
+
+Marks every variable in the model as dirty. Equivalent to calling `DirtyVariable` for each bound name. Use this after bulk updates to avoid listing every changed field individually.
+
+---
+
+### IsVariableDirty
+
+<ParamField body="variable_name" type="const String&">
+  The variable name to check.
+</ParamField>
+
+```cpp
+bool IsVariableDirty(const String& variable_name);
+```
+
+<ResponseField name="return" type="bool">
+  `true` if the variable has been marked dirty since the last `Context::Update()`.
+</ResponseField>
+
+## Example: binding a struct
+
+```cpp
+// C++ data
+struct PlayerData {
+    Rml::String name;
+    int score  = 0;
+    int health = 100;
+};
+PlayerData player{"Alice", 0, 100};
+
+// Setup — called once after context creation
+Rml::DataModelConstructor constructor = context->CreateDataModel("player");
+if (!constructor)
+    return;
+
+// Register the struct type and its members
+auto player_handle = constructor.RegisterStruct<PlayerData>();
+player_handle.RegisterMember("name",   &PlayerData::name);
+player_handle.RegisterMember("score",  &PlayerData::score);
+player_handle.RegisterMember("health", &PlayerData::health);
+
+// Bind the top-level variable
+constructor.Bind("player", &player);
+
+// Bind an event callback for a reset button
+constructor.BindEventCallback("reset_score",
+    [](Rml::DataModelHandle handle, Rml::Event&, const Rml::VariantList&) {
+        // 'player' captured by reference
+        player.score = 0;
+        handle.DirtyVariable("player");
+    });
+
+// Store the handle for later use
+Rml::DataModelHandle model = constructor.GetModelHandle();
+
+// In your game loop — after modifying player data:
+player.score += 10;
+model.DirtyVariable("player"); // triggers RML re-evaluation on next Update()
+```
+
+```xml
+<!-- RML template -->
+<div data-model="player">
+  <p>Player: {{ player.name }}</p>
+  <p>Score:  {{ player.score }}</p>
+  <p>Health: {{ player.health }}</p>
+  <button data-event-click="reset_score">Reset</button>
+</div>
+```
+
+<Note>
+  Always call `DirtyVariable` (or `DirtyAllVariables`) after modifying bound data. RmlUi does not poll your C++ variables; it only re-reads them when a variable is marked dirty. The re-evaluation happens inside `Context::Update()`, so ensure `DirtyVariable` is called before `Update()` on the same frame.
+</Note>

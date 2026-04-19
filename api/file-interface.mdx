@@ -1,0 +1,187 @@
+---
+title: "FileInterface — custom file loading API"
+description: "Replace RmlUi's default C file I/O with a custom implementation to load RML and RCSS from archives, virtual file systems, or network sources."
+---
+
+`Rml::FileInterface` lets you intercept every file open, read, seek, and close operation that RmlUi performs. Override it to load assets from a ZIP archive, an in-memory virtual file system, a network cache, or any other storage back-end. Pass your implementation to `Rml::SetFileInterface()` before calling `Rml::Initialise()`.
+
+`Open`, `Close`, `Read`, `Seek`, and `Tell` are pure virtual and must be implemented. `Length` and `LoadFile` have default implementations that you can leave in place.
+
+## Methods
+
+### Open
+
+<ParamField body="path" type="const String&">
+  The path of the file to open, as resolved by `SystemInterface::JoinPath`. This may be an absolute file system path, a virtual path, or any scheme your implementation understands.
+</ParamField>
+
+```cpp
+virtual FileHandle Open(const String& path) = 0;
+```
+
+<ResponseField name="return" type="FileHandle">
+  An opaque handle representing the opened file, or `nullptr` on failure. RmlUi passes this handle to all subsequent operations on the file. The handle type is `uintptr_t`, so you can store a pointer, an integer file descriptor, or any other value.
+</ResponseField>
+
+---
+
+### Close
+
+<ParamField body="file" type="FileHandle">
+  The handle returned by `Open`. Release all resources associated with this file.
+</ParamField>
+
+```cpp
+virtual void Close(FileHandle file) = 0;
+```
+
+---
+
+### Read
+
+<ParamField body="buffer" type="void*">
+  Destination buffer to read bytes into. The buffer is guaranteed to be at least `size` bytes long.
+</ParamField>
+
+<ParamField body="size" type="size_t">
+  The maximum number of bytes to read.
+</ParamField>
+
+<ParamField body="file" type="FileHandle">
+  The handle returned by `Open`.
+</ParamField>
+
+```cpp
+virtual size_t Read(void* buffer, size_t size, FileHandle file) = 0;
+```
+
+<ResponseField name="return" type="size_t">
+  The number of bytes actually read into the buffer. Returns a value less than `size` at end-of-file.
+</ResponseField>
+
+---
+
+### Seek
+
+<ParamField body="file" type="FileHandle">
+  The handle returned by `Open`.
+</ParamField>
+
+<ParamField body="offset" type="long">
+  The byte offset to seek, relative to `origin`.
+</ParamField>
+
+<ParamField body="origin" type="int">
+  One of the standard C seek origins:
+  - `SEEK_SET` — seek from the beginning of the file.
+  - `SEEK_CUR` — seek from the current position.
+  - `SEEK_END` — seek from the end of the file.
+</ParamField>
+
+```cpp
+virtual bool Seek(FileHandle file, long offset, int origin) = 0;
+```
+
+<ResponseField name="return" type="bool">
+  `true` if the seek succeeded, `false` otherwise.
+</ResponseField>
+
+---
+
+### Tell
+
+<ParamField body="file" type="FileHandle">
+  The handle returned by `Open`.
+</ParamField>
+
+```cpp
+virtual size_t Tell(FileHandle file) = 0;
+```
+
+<ResponseField name="return" type="size_t">
+  The current read position in bytes, measured from the beginning of the file.
+</ResponseField>
+
+---
+
+### Length
+
+<ParamField body="file" type="FileHandle">
+  The handle returned by `Open`.
+</ParamField>
+
+```cpp
+virtual size_t Length(FileHandle file);
+```
+
+<ResponseField name="return" type="size_t">
+  The total size of the file in bytes. The default implementation seeks to the end with `Seek` and reads the position with `Tell`, then seeks back to the original position. Override this if your back-end can return file sizes more efficiently.
+</ResponseField>
+
+---
+
+### LoadFile
+
+<ParamField body="path" type="const String&">
+  The path to load, passed directly to `Open`.
+</ParamField>
+
+<ParamField body="out_data" type="String&">
+  Output parameter. On success this is filled with the complete file contents as a string.
+</ParamField>
+
+```cpp
+virtual bool LoadFile(const String& path, String& out_data);
+```
+
+<ResponseField name="return" type="bool">
+  `true` on success, `false` if the file could not be opened or read. The default implementation calls `Open`, `Length`, `Read`, and `Close` in sequence. Override only if you need a faster code path for bulk reads.
+</ResponseField>
+
+## Skeleton implementation
+
+```cpp
+#include <RmlUi/Core/FileInterface.h>
+#include <cstdio>
+
+class MyFileInterface : public Rml::FileInterface {
+public:
+    Rml::FileHandle Open(const Rml::String& path) override
+    {
+        // Example: open from the real file system.
+        FILE* fp = fopen(path.c_str(), "rb");
+        return reinterpret_cast<Rml::FileHandle>(fp);
+    }
+
+    void Close(Rml::FileHandle file) override
+    {
+        fclose(reinterpret_cast<FILE*>(file));
+    }
+
+    size_t Read(void* buffer, size_t size, Rml::FileHandle file) override
+    {
+        return fread(buffer, 1, size, reinterpret_cast<FILE*>(file));
+    }
+
+    bool Seek(Rml::FileHandle file, long offset, int origin) override
+    {
+        return fseek(reinterpret_cast<FILE*>(file), offset, origin) == 0;
+    }
+
+    size_t Tell(Rml::FileHandle file) override
+    {
+        return static_cast<size_t>(ftell(reinterpret_cast<FILE*>(file)));
+    }
+};
+
+// Registration
+MyFileInterface file_interface;
+Rml::SetFileInterface(&file_interface);
+Rml::Initialise();
+```
+
+To load from a ZIP archive instead, replace `fopen` / `fread` / `fseek` / `ftell` with your archive library calls and store a struct containing the archive handle and a cursor as the `FileHandle`.
+
+<Note>
+  If you do not call `Rml::SetFileInterface()`, RmlUi installs a default implementation that uses the standard C `fopen`, `fread`, `fseek`, `ftell`, and `fclose` functions. This is sufficient for most desktop applications.
+</Note>

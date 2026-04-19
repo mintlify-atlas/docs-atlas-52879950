@@ -1,0 +1,261 @@
+---
+title: "Templates and sprite sheets in RmlUi"
+description: "Reuse UI layouts with RmlUi templates and manage texture atlases efficiently with sprite sheets, including high-DPI support via the resolution property."
+---
+
+Templates and sprite sheets are two complementary tools for organising reusable assets in RmlUi. Templates let you define a common window or panel structure once and apply it to multiple documents, keeping chrome consistent without copying markup. Sprite sheets let you pack many UI textures into a single atlas image and reference individual regions by name throughout your RCSS, with built-in support for high-DPI display scaling.
+
+## Templates
+
+A template file defines a skeleton that other documents can inherit. It uses `<template>` as its root element instead of `<rml>`, and its `<body>` acts as the insertion point for the consuming document's content.
+
+### Template file structure
+
+```xml
+<!-- assets/window.rml — template file -->
+<template>
+<head>
+    <link type="text/rcss" href="window.rcss"/>
+</head>
+<body>
+    <div id="titlebar">
+        <span id="title"/>
+        <button id="close" onclick="close_window">✕</button>
+    </div>
+    <div id="content">
+        <!-- The consuming document's <body> content is injected here. -->
+    </div>
+</body>
+</template>
+```
+
+The template's `<head>` is merged with the consuming document's `<head>`. Stylesheets declared in the template are available to the consuming document without being re-declared.
+
+### Using a template in a document
+
+Link the template with `<link type="text/template">` in `<head>`, then set `template="<name>"` on the `<body>` element. The name is the base filename of the template without its extension.
+
+```xml
+<!-- settings.rml -->
+<rml>
+<head>
+    <title>Settings</title>
+    <link type="text/template" href="assets/window.rml"/>
+    <link type="text/rcss"     href="settings.rcss"/>
+</head>
+<body template="window">
+    <!-- This content replaces the template's <body> -->
+    <h1>Settings</h1>
+    <label>Volume: <input type="range" name="volume" min="0" max="100" value="80"/></label>
+    <label>Fullscreen: <input type="checkbox" name="fullscreen"/></label>
+    <input type="submit">Apply</input>
+</body>
+</rml>
+```
+
+At load time, RmlUi merges the two trees: the template's outer structure wraps the document's inner content. The result behaves as a single DOM tree and is fully styleable from either stylesheet.
+
+### Inline templates
+
+You can also define a template inline inside a document using the `<template>` element in `<head>`. Inline templates are local to that document and cannot be shared with other documents.
+
+```xml
+<rml>
+<head>
+    <title>Inventory</title>
+    <template name="item-slot">
+        <div class="slot">
+            <img/>
+            <span class="count"/>
+        </div>
+    </template>
+</head>
+<body>
+    <!-- Reference the inline template by name -->
+    <div id="hotbar">
+        <div template="item-slot"/>
+        <div template="item-slot"/>
+        <div template="item-slot"/>
+    </div>
+</body>
+</rml>
+```
+
+## Sprite sheets
+
+A sprite sheet packs multiple UI images into a single texture atlas. You declare one with the `@spritesheet` at-rule in RCSS, giving each region a name and its pixel coordinates. Decorators and `<img>` elements then reference sprites by name instead of by file path.
+
+### Declaring a sprite sheet
+
+```css
+@spritesheet ui-atlas {
+    src:        /assets/ui.tga;
+    resolution: 1x;   /* intended display density; 2x for HiDPI assets */
+
+    /* sprite-name: x y width height  (all in px on the source texture) */
+    btn-normal:     0px   0px  160px  40px;
+    btn-hover:      0px  40px  160px  40px;
+    btn-active:     0px  80px  160px  40px;
+    btn-disabled:   0px 120px  160px  40px;
+
+    icon-close:   200px   0px   24px  24px;
+    icon-settings:200px  24px   24px  24px;
+    icon-back:    200px  48px   24px  24px;
+
+    panel-outer:  240px   0px  128px 128px;
+    panel-inner:  256px  16px   96px  96px;
+}
+```
+
+All sprites in a sheet share the same source texture. Sprite coordinates are in source-texture pixels and are unaffected by the `resolution` value — `resolution` controls how RmlUi scales the sprite when rendering it.
+
+### Using sprites in decorators
+
+Reference a sprite by name in any decorator that accepts an image argument.
+
+```css
+/* Stretch a single sprite over the element */
+button           { decorator: image( btn-normal   ); }
+button:hover     { decorator: image( btn-hover    ); }
+button:active    { decorator: image( btn-active   ); }
+button:disabled  { decorator: image( btn-disabled ); }
+
+/* Icons */
+.close-btn       { decorator: image( icon-close    ); }
+.settings-btn    { decorator: image( icon-settings ); }
+
+/* Nine-patch from two sprites: outer border, inner fill */
+.panel           { decorator: ninepatch( panel-outer, panel-inner, 1.0 ); }
+```
+
+### Using sprites in `<img>` elements
+
+The `<img>` element accepts a `sprite` attribute as an alternative to `src`.
+
+```xml
+<img sprite="icon-close" />
+<img sprite="icon-settings" />
+```
+
+### High-DPI support with `resolution`
+
+Set `resolution: 2x` on a sprite sheet that was drawn at twice the intended display density. RmlUi divides the source pixel dimensions by the resolution factor when calculating the rendered size, so the sprite appears at the correct logical size on both standard and HiDPI displays.
+
+```css
+/* Standard 1× atlas */
+@spritesheet ui-atlas-1x {
+    src:        /assets/ui.tga;
+    resolution: 1x;
+    btn-normal: 0px 0px 160px 40px;
+}
+
+/* HiDPI 2× atlas — same sprite names, higher-resolution source */
+@spritesheet ui-atlas-2x {
+    src:        /assets/ui@2x.tga;
+    resolution: 2x;
+    /* Same names override the 1× definitions for high-DPI contexts. */
+    btn-normal: 0px 0px 320px 80px;
+}
+```
+
+RmlUi uses the sprite sheet whose `resolution` most closely matches the context's current dp-ratio, so you can ship both assets and the correct one is picked automatically.
+
+## Complete example
+
+The following example shows a reusable window template, a matching RCSS file, and a document that uses both.
+
+**`assets/window.rcss`**
+
+```css
+@spritesheet ui-chrome {
+    src:        /assets/chrome.tga;
+    resolution: 1x;
+
+    win-tl:   0px   0px  16px 16px;
+    win-t:   16px   0px  16px 16px;
+    win-tr:  32px   0px  16px 16px;
+    win-l:    0px  16px  16px 16px;
+    win-c:   16px  16px  16px 16px;
+    win-r:   32px  16px  16px 16px;
+    win-bl:   0px  32px  16px 16px;
+    win-b:   16px  32px  16px 16px;
+    win-br:  32px  32px  16px 16px;
+
+    btn-close:  64px 0px 16px 16px;
+}
+
+#titlebar {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    height: 28dp;
+    padding: 0 8dp;
+    background-color: #1e3a5f;
+    border-radius: 4dp 4dp 0 0;
+}
+
+#close {
+    width: 16dp;
+    height: 16dp;
+    decorator: image( btn-close );
+    tab-index: auto;
+}
+
+#content {
+    padding: 12dp;
+    decorator: tiled-box(
+        win-tl, win-t, win-tr,
+        win-l,  win-c, win-r,
+        win-bl, win-b, win-br
+    );
+}
+```
+
+**`assets/window.rml`**
+
+```xml
+<template>
+<head>
+    <link type="text/rcss" href="assets/window.rcss"/>
+</head>
+<body>
+    <div id="titlebar">
+        <span id="title"/>
+        <button id="close" onclick="close_window"/>
+    </div>
+    <div id="content"/>
+</body>
+</template>
+```
+
+**`inventory.rml`**
+
+```xml
+<rml>
+<head>
+    <title>Inventory</title>
+    <link type="text/template" href="assets/window.rml"/>
+    <style>
+        body {
+            width: 400dp;
+            height: 320dp;
+            margin: auto;
+            font-family: LatoLatin;
+            font-size: 14dp;
+            color: #ddd;
+        }
+    </style>
+</head>
+<body template="window">
+    <h2>Inventory</h2>
+    <ul data-model="inventory">
+        <li data-for="item : items">{{ item.name }} × {{ item.count }}</li>
+    </ul>
+</body>
+</rml>
+```
+
+<Tip>
+  Keep sprite sheets and template files in a shared `/assets/` directory that every document can reference with root-relative paths. This avoids broken references when documents are loaded from different subdirectories and makes it easy to swap art at a single source location.
+</Tip>

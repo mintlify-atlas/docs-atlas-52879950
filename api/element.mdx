@@ -1,0 +1,787 @@
+---
+title: 'Element API reference'
+description: 'Public API for Rml::Element — the base class for every node in the RmlUi DOM tree, covering style, layout, children, events, and animations.'
+---
+
+`Rml::Element` is the base class for every node in an RmlUi document tree. It exposes the DOM-like API for querying and manipulating the element's style, attributes, children, geometry, and events. `ElementDocument` and all custom element types derive from it.
+
+---
+
+## Classes
+
+### `SetClass`
+
+Adds or removes a CSS class on the element.
+
+<ParamField path="class_name" type="const String&" required>
+  Name of the class to add or remove.
+</ParamField>
+
+<ParamField path="activate" type="bool" required>
+  `true` to add the class, `false` to remove it.
+</ParamField>
+
+---
+
+### `IsClassSet`
+
+Checks whether a class is currently set on the element.
+
+<ParamField path="class_name" type="const String&" required>
+  Name of the class to check.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if the class is active.
+</ResponseField>
+
+---
+
+### `SetClassNames`
+
+Replaces the element's entire class list with a space-separated string.
+
+<ParamField path="class_names" type="const String&" required>
+  Space-separated class names (e.g. `"button primary large"`).
+</ParamField>
+
+---
+
+### `GetClassNames`
+
+Returns the element's active classes as a space-separated string.
+
+<ResponseField name="return" type="String">
+  Space-separated list of active class names.
+</ResponseField>
+
+---
+
+## Style
+
+### `GetStyleSheet`
+
+Returns the compiled style sheet active on this element. May be `nullptr` if no style sheet has been applied.
+
+<ResponseField name="return" type="const StyleSheet*">
+  The element's style sheet, or `nullptr`.
+</ResponseField>
+
+---
+
+### `SetProperty` (string value)
+
+Sets a local inline property on the element, parsed from a string.
+
+<ParamField path="name" type="const String&" required>
+  RCSS property name (e.g. `"color"`, `"width"`).
+</ParamField>
+
+<ParamField path="value" type="const String&" required>
+  Property value as a string (e.g. `"#ff0000"`, `"100px"`).
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if the value parsed successfully.
+</ResponseField>
+
+```cpp
+element->SetProperty("visibility", "hidden");
+element->SetProperty("margin-top", "20px");
+```
+
+---
+
+### `SetProperty` (pre-parsed)
+
+Sets a local inline property using a pre-parsed `Property` value.
+
+<ParamField path="id" type="PropertyId" required>
+  The property identifier.
+</ParamField>
+
+<ParamField path="property" type="const Property&" required>
+  The pre-parsed property value.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if set successfully.
+</ResponseField>
+
+---
+
+### `RemoveProperty`
+
+Removes a local inline property override, reverting the element to its style-sheet value.
+
+<ParamField path="name" type="const String&" required>
+  RCSS property name to remove.
+</ParamField>
+
+---
+
+### `GetProperty`
+
+Returns a property value for this element. Falls back to inherited or default values if the property is not locally defined.
+
+<ParamField path="name" type="const String&" required>
+  RCSS property name.
+</ParamField>
+
+<ResponseField name="return" type="const Property*">
+  The resolved property, or `nullptr` if the name is unknown.
+</ResponseField>
+
+---
+
+### `GetComputedValues`
+
+Returns the element's fully computed property values, updated each `Context::Update`.
+
+<ResponseField name="return" type="const ComputedValues&">
+  Computed property values for this element.
+</ResponseField>
+
+---
+
+### `GetLocalProperty`
+
+Returns a property only if it has been explicitly set as a local (inline) override on this element.
+
+<ParamField path="name" type="const String&" required>
+  RCSS property name.
+</ParamField>
+
+<ResponseField name="return" type="const Property*">
+  The local property, or `nullptr` if not locally defined.
+</ResponseField>
+
+---
+
+## Attributes
+
+### `SetAttribute`
+
+Sets an attribute on the element. The value may be any type `T` that RmlUi knows how to convert.
+
+<ParamField path="name" type="const String&" required>
+  Attribute name.
+</ParamField>
+
+<ParamField path="value" type="const T&" required>
+  Attribute value (templated — string, int, float, etc.).
+</ParamField>
+
+---
+
+### `GetAttribute`
+
+Returns the attribute with the given name, or `nullptr` if not present.
+
+<ParamField path="name" type="const String&" required>
+  Attribute name to look up.
+</ParamField>
+
+<ResponseField name="return" type="Variant*">
+  Pointer to the attribute variant, or `nullptr`.
+</ResponseField>
+
+---
+
+### `HasAttribute`
+
+Checks whether the element has the named attribute.
+
+<ParamField path="name" type="const String&" required>
+  Attribute name to check.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if the attribute exists.
+</ResponseField>
+
+---
+
+### `RemoveAttribute`
+
+Removes an attribute from the element.
+
+<ParamField path="name" type="const String&" required>
+  Attribute name to remove.
+</ParamField>
+
+---
+
+## Children
+
+### `AppendChild`
+
+Appends an element as the last child.
+
+<ParamField path="element" type="ElementPtr" required>
+  Owning pointer to the element to append.
+</ParamField>
+
+<ParamField path="dom_element" type="bool" default="true">
+  `false` to insert as a non-DOM element. Only use `false` if you know what you are doing.
+</ParamField>
+
+<ResponseField name="return" type="Element*">
+  Non-owning pointer to the newly appended child.
+</ResponseField>
+
+---
+
+### `InsertBefore`
+
+Inserts an element immediately before a reference sibling.
+
+<ParamField path="element" type="ElementPtr" required>
+  The element to insert.
+</ParamField>
+
+<ParamField path="adjacent_element" type="Element*" required>
+  The existing sibling that the new element will be placed before.
+</ParamField>
+
+<ResponseField name="return" type="Element*">
+  Non-owning pointer to the inserted element.
+</ResponseField>
+
+---
+
+### `ReplaceChild`
+
+Replaces an existing child element with a new one.
+
+<ParamField path="inserted_element" type="ElementPtr" required>
+  The new element to insert.
+</ParamField>
+
+<ParamField path="replaced_element" type="Element*" required>
+  The existing child to replace. If not found, `inserted_element` is appended instead.
+</ParamField>
+
+<ResponseField name="return" type="ElementPtr">
+  Owning pointer to the replaced element. Discard to destroy immediately.
+</ResponseField>
+
+---
+
+### `RemoveChild`
+
+Removes a child element from this element.
+
+<ParamField path="element" type="Element*" required>
+  The child element to remove.
+</ParamField>
+
+<ResponseField name="return" type="ElementPtr">
+  Owning pointer to the removed element. Discard to destroy immediately.
+</ResponseField>
+
+---
+
+### `GetFirstChild`
+
+Returns the first DOM child of this element.
+
+<ResponseField name="return" type="Element*">
+  First child, or `nullptr` if the element has no children.
+</ResponseField>
+
+---
+
+### `GetLastChild`
+
+Returns the last DOM child of this element.
+
+<ResponseField name="return" type="Element*">
+  Last child, or `nullptr` if the element has no children.
+</ResponseField>
+
+---
+
+### `GetChild`
+
+Returns the child at the given index.
+
+<ParamField path="index" type="int" required>
+  Zero-based child index.
+</ParamField>
+
+<ResponseField name="return" type="Element*">
+  The child at that index, or `nullptr` for an out-of-range index.
+</ResponseField>
+
+---
+
+### `GetNumChildren`
+
+Returns the number of DOM children.
+
+<ParamField path="include_non_dom_elements" type="bool" default="false">
+  Include non-DOM children in the count. Only set this to `true` if you know what you are doing.
+</ParamField>
+
+<ResponseField name="return" type="int">
+  Number of children.
+</ResponseField>
+
+---
+
+## DOM queries
+
+### `GetElementById`
+
+Finds a descendant element by its `id` attribute.
+
+<ParamField path="id" type="const String&" required>
+  The element id to search for.
+</ParamField>
+
+<ResponseField name="return" type="Element*">
+  The matching element, or `nullptr` if not found.
+</ResponseField>
+
+---
+
+### `GetElementsByTagName`
+
+Finds all descendant elements with the given tag name.
+
+<ParamField path="elements" type="ElementList&" required>
+  Output list populated with matching elements.
+</ParamField>
+
+<ParamField path="tag" type="const String&" required>
+  Tag name to search for (e.g. `"button"`).
+</ParamField>
+
+---
+
+### `GetElementsByClassName`
+
+Finds all descendant elements that have the given class.
+
+<ParamField path="elements" type="ElementList&" required>
+  Output list populated with matching elements.
+</ParamField>
+
+<ParamField path="class_name" type="const String&" required>
+  Class name to search for.
+</ParamField>
+
+---
+
+### `QuerySelector`
+
+Returns the first descendant element matching an RCSS selector.
+
+<ParamField path="selector" type="const String&" required>
+  A CSS selector or comma-separated list of selectors.
+</ParamField>
+
+<ResponseField name="return" type="Element*">
+  The first matching element in document order, or `nullptr`.
+</ResponseField>
+
+<Tip>
+  Prefer `GetElementById`, `GetElementsByTagName`, and `GetElementsByClassName` for performance-critical code.
+</Tip>
+
+---
+
+### `QuerySelectorAll`
+
+Populates a list with all descendant elements matching an RCSS selector.
+
+<ParamField path="elements" type="ElementList&" required>
+  Output list populated with all matching elements.
+</ParamField>
+
+<ParamField path="selector" type="const String&" required>
+  A CSS selector or comma-separated list of selectors.
+</ParamField>
+
+---
+
+## Content
+
+### `GetInnerRML`
+
+Returns the RML markup of this element's children as a string.
+
+<ResponseField name="return" type="String">
+  Inner RML content.
+</ResponseField>
+
+---
+
+### `SetInnerRML`
+
+Replaces all children of this element by parsing the given RML string.
+
+<ParamField path="rml" type="const String&" required>
+  RML markup to parse and insert.
+</ParamField>
+
+---
+
+## Geometry
+
+### `GetAbsoluteOffset`
+
+Returns the position of the top-left corner of the given box area relative to the context root.
+
+<ParamField path="area" type="BoxArea" default="BoxArea::Content">
+  The box area to measure from (`Content`, `Padding`, `Border`, or `Margin`).
+</ParamField>
+
+<ResponseField name="return" type="Vector2f">
+  Absolute offset in pixels.
+</ResponseField>
+
+---
+
+### `GetRelativeOffset`
+
+Returns the position of the top-left corner of the given box area relative to the offset parent's top-left border corner.
+
+<ParamField path="area" type="BoxArea" default="BoxArea::Content">
+  The box area to measure from.
+</ParamField>
+
+<ResponseField name="return" type="Vector2f">
+  Relative offset in pixels.
+</ResponseField>
+
+---
+
+### `GetContainingBlock`
+
+Returns the size of the element's containing block. Percentage-based lengths are resolved against this.
+
+<ResponseField name="return" type="Vector2f">
+  Width and height of the containing block in pixels.
+</ResponseField>
+
+---
+
+### `GetBox`
+
+Returns the main box describing the element's size.
+
+<ResponseField name="return" type="const Box&">
+  The element's primary layout box.
+</ResponseField>
+
+---
+
+### `GetClientWidth`
+
+Returns the width of the element's client area (padding area minus any vertical scrollbar).
+
+<ResponseField name="return" type="float">
+  Client width in pixels.
+</ResponseField>
+
+---
+
+### `GetClientHeight`
+
+Returns the height of the element's client area (padding area minus any horizontal scrollbar).
+
+<ResponseField name="return" type="float">
+  Client height in pixels.
+</ResponseField>
+
+---
+
+### `GetScrollLeft`
+
+Returns the current horizontal scroll offset.
+
+<ResponseField name="return" type="float">
+  Horizontal scroll offset in pixels.
+</ResponseField>
+
+---
+
+### `SetScrollLeft`
+
+Sets the horizontal scroll offset.
+
+<ParamField path="scroll_left" type="float" required>
+  New horizontal scroll offset in pixels.
+</ParamField>
+
+---
+
+### `GetScrollTop`
+
+Returns the current vertical scroll offset.
+
+<ResponseField name="return" type="float">
+  Vertical scroll offset in pixels.
+</ResponseField>
+
+---
+
+### `SetScrollTop`
+
+Sets the vertical scroll offset.
+
+<ParamField path="scroll_top" type="float" required>
+  New vertical scroll offset in pixels.
+</ParamField>
+
+---
+
+### `GetScrollWidth`
+
+Returns the width of the element's scrollable content, including padding.
+
+<ResponseField name="return" type="float">
+  Scrollable content width in pixels.
+</ResponseField>
+
+---
+
+### `GetScrollHeight`
+
+Returns the height of the element's scrollable content, including padding.
+
+<ResponseField name="return" type="float">
+  Scrollable content height in pixels.
+</ResponseField>
+
+---
+
+## Events
+
+### `AddEventListener`
+
+Attaches an event listener to this element.
+
+<ParamField path="event" type="const String&" required>
+  Event type string (e.g. `"click"`, `"keydown"`).
+</ParamField>
+
+<ParamField path="listener" type="EventListener*" required>
+  The listener to attach. Must remain alive until `EventListener::OnDetach()` is called.
+</ParamField>
+
+<ParamField path="in_capture_phase" type="bool" default="false">
+  `true` to listen in the capture phase, `false` for the bubble phase.
+</ParamField>
+
+---
+
+### `RemoveEventListener`
+
+Removes a previously attached event listener.
+
+<ParamField path="event" type="const String&" required>
+  Event type string.
+</ParamField>
+
+<ParamField path="listener" type="EventListener*" required>
+  The listener to remove.
+</ParamField>
+
+<ParamField path="in_capture_phase" type="bool" default="false">
+  Must match the value used when the listener was added.
+</ParamField>
+
+---
+
+### `DispatchEvent`
+
+Sends an event to this element.
+
+<ParamField path="type" type="const String&" required>
+  Event type string.
+</ParamField>
+
+<ParamField path="parameters" type="const Dictionary&" required>
+  Key-value parameters attached to the event.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if the event was not consumed by any element.
+</ResponseField>
+
+---
+
+## Focus and visibility
+
+### `Focus`
+
+Gives keyboard input focus to this element.
+
+<ParamField path="focus_visible" type="bool" default="false">
+  When `true`, sets the `:focus-visible` pseudo-class to indicate visible focus.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if focus was successfully granted.
+</ResponseField>
+
+---
+
+### `Blur`
+
+Removes keyboard focus from this element.
+
+---
+
+### `Click`
+
+Simulates a mouse click on this element, firing the appropriate click events.
+
+---
+
+### `ScrollIntoView`
+
+Scrolls the nearest scrollable ancestor so that this element is visible.
+
+<ParamField path="align_with_top" type="bool" default="true">
+  `true` to align the element with the top of the scroll container, `false` to align with the bottom.
+</ParamField>
+
+---
+
+### `IsVisible`
+
+Returns whether the element is currently visible.
+
+<ParamField path="include_ancestors" type="bool" default="false">
+  When `true`, also checks that all ancestor elements are visible.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if the element is visible.
+</ResponseField>
+
+---
+
+## Animations
+
+### `Animate`
+
+Starts an animation of the given property. Replaces any existing animation on the same property.
+
+<ParamField path="property_name" type="const String&" required>
+  RCSS property name to animate.
+</ParamField>
+
+<ParamField path="target_value" type="const Property&" required>
+  The value the property animates toward.
+</ParamField>
+
+<ParamField path="duration" type="float" required>
+  Duration of the animation in seconds.
+</ParamField>
+
+<ParamField path="tween" type="Tween" default="Tween{}">
+  Easing function for the animation.
+</ParamField>
+
+<ParamField path="num_iterations" type="int" default="1">
+  Number of times to repeat the animation. Use `-1` for infinite.
+</ParamField>
+
+<ParamField path="alternate_direction" type="bool" default="true">
+  When `true` and `num_iterations > 1`, alternates direction on each iteration.
+</ParamField>
+
+<ParamField path="delay" type="float" default="0.0">
+  Delay in seconds before the animation starts.
+</ParamField>
+
+<ParamField path="start_value" type="const Property*">
+  Starting property value. When `nullptr`, the element's current value is used.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if the animation was added successfully.
+</ResponseField>
+
+---
+
+### `AddAnimationKey`
+
+Adds a keyframe to an existing animation, extending its duration.
+
+<ParamField path="property_name" type="const String&" required>
+  RCSS property name of the animation to extend.
+</ParamField>
+
+<ParamField path="target_value" type="const Property&" required>
+  The property value at this keyframe.
+</ParamField>
+
+<ParamField path="duration" type="float" required>
+  Time in seconds at which this keyframe is reached, measured from the animation start.
+</ParamField>
+
+<ParamField path="tween" type="Tween" default="Tween{}">
+  Easing function applied from the previous keyframe to this one.
+</ParamField>
+
+<ResponseField name="return" type="bool">
+  `true` if the keyframe was added. Returns `false` if no animation exists for the property.
+</ResponseField>
+
+---
+
+## Identity
+
+### `GetId`
+
+Returns the element's `id` attribute.
+
+<ResponseField name="return" type="const String&">
+  The element's id, or an empty string if not set.
+</ResponseField>
+
+---
+
+### `SetId`
+
+Sets the element's `id` attribute.
+
+<ParamField path="id" type="const String&" required>
+  The new id string. Must be unique within the document.
+</ParamField>
+
+---
+
+### `GetTagName`
+
+Returns the tag name of the element as it appeared in the RML source.
+
+<ResponseField name="return" type="const String&">
+  The element's tag name (e.g. `"div"`, `"button"`).
+</ResponseField>
+
+---
+
+### `GetOwnerDocument`
+
+Returns the document this element belongs to.
+
+<ResponseField name="return" type="ElementDocument*">
+  The owning document, or `nullptr` if the element is not attached to a document.
+</ResponseField>
+
+---
+
+### `GetParentNode`
+
+Returns the element's direct parent in the DOM tree.
+
+<ResponseField name="return" type="Element*">
+  The parent element, or `nullptr` for the document root.
+</ResponseField>

@@ -1,0 +1,177 @@
+---
+title: "Scripting RmlUi with Lua"
+description: "Use the optional Lua plugin to write event handlers and UI logic in Lua, binding RmlUi documents, elements, and events to a Lua state."
+---
+
+The Lua plugin lets you write event handlers and UI logic in Lua instead of C++. It exposes RmlUi's document, element, context, and event objects to the Lua runtime so you can query and manipulate the DOM, react to user input, and drive UI state from scripts. The plugin is optional — it adds a separate library (`RmlUi::Lua`) and has no impact on projects that do not use it.
+
+<Note>
+  The Lua plugin requires building RmlUi with the `RMLUI_LUA_BINDINGS` CMake option enabled. It is not included in the default build.
+</Note>
+
+## Installing the Lua plugin
+
+Enable the plugin in CMake and link the resulting library to your application.
+
+```bash
+cmake -B Build -S . -DRMLUI_LUA_BINDINGS=ON
+```
+
+Then in your `CMakeLists.txt`:
+
+```cmake
+target_link_libraries(my_app PRIVATE RmlUi::Core RmlUi::Lua)
+```
+
+You also need a Lua installation available to CMake. RmlUi supports Lua 5.1 and later, including LuaJIT.
+
+## Initializing the plugin
+
+Call `Rml::Lua::Initialise` after setting up your system and render interfaces, but before calling `Rml::Initialise`. The plugin registers itself as an RmlUi plugin and sets up the Lua bindings.
+
+**Option 1 — let the plugin manage the Lua state:**
+
+```cpp
+#include <RmlUi/Core.h>
+#include <RmlUi/Lua/Lua.h>
+
+int main()
+{
+    // Set up your interfaces and initialise RmlUi first.
+    Rml::SetRenderInterface(&my_render_interface);
+    Rml::SetSystemInterface(&my_system_interface);
+
+    // Initialise the Lua plugin. The plugin creates and owns the lua_State.
+    // It is automatically closed when Rml::Shutdown() is called.
+    Rml::Lua::Initialise();
+
+    Rml::Initialise();
+
+    // ... create context, load documents, run main loop ...
+
+    Rml::Shutdown(); // also shuts down the Lua plugin and closes the state
+    return 0;
+}
+```
+
+**Option 2 — provide your own Lua state:**
+
+```cpp
+#include <RmlUi/Core.h>
+#include <RmlUi/Lua/Lua.h>
+#include <lua.hpp>
+
+int main()
+{
+    lua_State* L = luaL_newstate();
+    luaL_openlibs(L);
+
+    Rml::SetRenderInterface(&my_render_interface);
+    Rml::SetSystemInterface(&my_system_interface);
+
+    // Pass your existing Lua state. You are responsible for closing it
+    // after Rml::Shutdown() returns.
+    Rml::Lua::Initialise(L);
+
+    Rml::Initialise();
+
+    // ... main loop ...
+
+    Rml::Shutdown();
+    lua_close(L); // close the state after RmlUi has shut down
+    return 0;
+}
+```
+
+Use option 2 when you need to share the Lua state with other parts of your application, such as a game scripting system. The plugin's bindings will be registered into the state you provide.
+
+## Inline Lua in RML
+
+Once the plugin is initialised, you can embed Lua directly in your RML documents using the `<script>` tag and inline `on*` event attributes.
+
+```html
+<rml>
+<head>
+    <title>Lua example</title>
+    <script>
+        -- This Lua code runs when the document is loaded.
+        function on_button_click(document, event)
+            local label = document:GetElementById("status")
+            label.inner_rml = "Button clicked!"
+        end
+    </script>
+</head>
+<body>
+    <button onclick="on_button_click(document, event)">Click me</button>
+    <p id="status">Waiting...</p>
+</body>
+</rml>
+```
+
+The `on*` attributes accept any Lua expression. The variables `document`, `element`, and `event` are automatically available in the inline expression scope, referring to the loaded document, the element that owns the attribute, and the dispatched event respectively.
+
+You can also load external Lua scripts by setting the `src` attribute on the `<script>` tag:
+
+```html
+<script src="ui_logic.lua" />
+```
+
+## Accessing the DOM from Lua
+
+The plugin maps RmlUi's C++ DOM objects to Lua tables. The main entry points are `document` and `context`.
+
+```lua
+-- Get an element by id.
+local button = document:GetElementById("submit")
+
+-- Read and write attributes.
+local label = button:GetAttribute("class")
+button:SetAttribute("class", "active")
+
+-- Read and write inner RML content.
+button.inner_rml = "<em>Submitted</em>"
+
+-- Traverse children.
+for i = 0, button.child_nodes - 1 do
+    local child = button:GetChild(i)
+    -- ...
+end
+
+-- Check element class membership.
+if button:IsClassSet("active") then
+    button:SetClass("active", false)
+end
+```
+
+## Lua API overview
+
+The following objects are available from within Lua scripts after the plugin is initialised.
+
+| Object | Description |
+|---|---|
+| `document` | The `ElementDocument` that owns the current script or event. Provides `LoadDocument`, `GetElementById`, `CreateElement`, and more. |
+| `element` | The element that dispatched the current inline event. Exposes attributes, class list, inner RML, and child traversal. |
+| `event` | The `Event` object for the current handler. Provides `type`, `target`, `current_element`, and typed parameter access. |
+| `context` | The `Context` that owns the document. Provides access to other loaded documents and context dimensions. |
+| `rmlui` | Global namespace table. Exposes `CreateContext`, `LoadFontFace`, `Log`, and utility functions. |
+
+Functions on these objects match the C++ API names, converted to snake_case. For example, `Rml::Element::GetAttribute` becomes `element:GetAttribute` in Lua.
+
+## Running Lua code from C++
+
+You can execute Lua code and files at any time through the `Rml::Lua::Interpreter` namespace:
+
+```cpp
+#include <RmlUi/Lua/Interpreter.h>
+
+// Execute a Lua string.
+Rml::Lua::Interpreter::DoString("print('Hello from C++')", "example");
+
+// Load and execute a Lua file.
+Rml::Lua::Interpreter::LoadFile("scripts/startup.lua");
+
+// Retrieve the managed Lua state for direct Lua API use.
+lua_State* L = Rml::Lua::Interpreter::GetLuaState();
+```
+
+Use `GetLuaState` when you need to call Lua C API functions directly, for example to push values onto the stack before calling a Lua function.

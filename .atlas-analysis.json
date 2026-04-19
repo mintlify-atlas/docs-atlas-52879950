@@ -1,0 +1,117 @@
+{
+  "projectType": "sdk-library",
+  "projectName": "RmlUi",
+  "projectDescription": "A C++ HTML/CSS user interface library that generates vertices, indices, and draw commands for integration into games and applications.",
+  "theme": "palm",
+  "primaryColor": "#2563EB",
+  "lightColor": "#EFF6FF",
+  "darkColor": "#1E3A8A",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "getting-started/installation",
+              "getting-started/integration"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "guides/contexts-and-documents",
+              "guides/rml-markup",
+              "guides/rcss-styling",
+              "guides/events-and-input"
+            ]
+          },
+          {
+            "group": "Advanced Features",
+            "pages": [
+              "guides/data-bindings",
+              "guides/animations-and-transitions",
+              "guides/decorators-and-effects",
+              "guides/templates-and-sprites"
+            ]
+          },
+          {
+            "group": "Backends & Plugins",
+            "pages": [
+              "guides/backends",
+              "guides/lua-plugin",
+              "guides/svg-and-lottie",
+              "guides/debugger"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Core API",
+            "pages": [
+              "api/core-functions",
+              "api/context",
+              "api/element",
+              "api/element-document"
+            ]
+          },
+          {
+            "group": "Interfaces",
+            "pages": [
+              "api/render-interface",
+              "api/system-interface",
+              "api/file-interface",
+              "api/font-engine-interface"
+            ]
+          },
+          {
+            "group": "Data Binding API",
+            "pages": [
+              "api/data-model",
+              "api/data-types"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "HTML/CSS-based UI with custom RML and RCSS markup languages",
+    "Complete layout engine with flexbox, transforms, and animations",
+    "Data binding (MVC) system for synchronizing app data with UI",
+    "Bring-your-own-renderer architecture via abstract RenderInterface",
+    "Multiple built-in backends: OpenGL 2/3, Vulkan, DirectX 12, SDL, SFML",
+    "Cross-platform: Windows, Linux, macOS, Android, iOS, and more",
+    "Decorator system for custom visual effects on any element",
+    "Lua scripting plugin for dynamic UI logic",
+    "Built-in debugger for runtime UI inspection",
+    "SVG and Lottie animation plugins"
+  ],
+  "publicApiSurface": [
+    "Rml::Initialise()",
+    "Rml::Shutdown()",
+    "Rml::CreateContext(name, dimensions, render_interface)",
+    "Rml::SetRenderInterface(RenderInterface*)",
+    "Rml::SetSystemInterface(SystemInterface*)",
+    "Rml::SetFileInterface(FileInterface*)",
+    "Rml::SetFontEngineInterface(FontEngineInterface*)",
+    "Rml::LoadFontFace(file_path)",
+    "Context::LoadDocument(document_path)",
+    "Context::Update()",
+    "Context::Render()",
+    "Context::CreateDataModel(name)",
+    "Context::ProcessMouseMove(x, y, modifiers)",
+    "Context::ProcessKeyDown(key, modifiers)",
+    "Context::ProcessTouchStart/Move/End(touches, modifiers)",
+    "Element::SetInnerRML(rml)",
+    "Element::SetProperty(name, value)",
+    "Element::GetElementById(id)",
+    "RenderInterface::CompileGeometry(vertices, indices)",
+    "RenderInterface::RenderGeometry(geometry, translation, texture)"
+  ]
+}

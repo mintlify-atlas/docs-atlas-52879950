@@ -1,97 +1,78 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "RmlUi: HTML/CSS UI library for games and apps"
+description: "RmlUi is a C++ library that renders HTML/CSS-based user interfaces by generating vertices, indices, and draw commands for your renderer."
 ---
 
-## Setting up
+RmlUi is a C++ user interface library built on HTML and CSS standards, designed for games and real-time applications. It parses RML (HTML-like) documents and RCSS (CSS-like) style sheets, computes layout, and outputs geometry — vertices, indices, and textures — for your application to render however you like. There is no built-in renderer: you bring your own via the abstract `RenderInterface`.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/getting-started/installation">
+    Build RmlUi with CMake or install via vcpkg
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Integration guide" icon="plug" href="/getting-started/integration">
+    Wire up RmlUi to your engine in five steps
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="RML markup" icon="code" href="/guides/rml-markup">
+    Learn the HTML-like document format
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="RCSS styling" icon="palette" href="/guides/rcss-styling">
+    Style elements with CSS-like rules
   </Card>
-</Columns>
+  <Card title="Data bindings" icon="arrows-rotate" href="/guides/data-bindings">
+    Sync application data to your UI automatically
+  </Card>
+  <Card title="API reference" icon="book" href="/api/core-functions">
+    Full C++ API surface reference
+  </Card>
+</CardGroup>
 
-## Create beautiful pages
+## Why RmlUi?
 
-Everything you need to create world-class documentation.
+RmlUi lets you author UI the same way you author web pages — with familiar HTML/CSS skills — while keeping the library small, fast, and fully under your control.
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
+<CardGroup cols={2}>
+  <Card title="Bring your own renderer" icon="microchip">
+    RmlUi outputs geometry, not pixels. Integrate with OpenGL, Vulkan, DirectX 12, Metal, or any custom renderer.
   </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
+  <Card title="Full layout engine" icon="table-columns">
+    Block, inline, and flexbox layout. CSS transforms, animations, transitions, and media queries all built in.
   </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
+  <Card title="Data binding (MVC)" icon="database">
+    Bind C++ structs to document attributes with `data-model`. Changes propagate automatically in both directions.
   </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
+  <Card title="Extensible plugin system" icon="puzzle-piece">
+    Add Lua scripting, SVG images, Lottie animations, custom decorators, font engines, and more.
   </Card>
-</Columns>
+</CardGroup>
 
-## Need inspiration?
+## Get started in minutes
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<Steps>
+  <Step title="Install RmlUi">
+    Install via vcpkg or build from source with CMake. See the [installation guide](/getting-started/installation).
+  </Step>
+  <Step title="Implement the render interface">
+    Subclass `Rml::RenderInterface` and implement six required methods to compile and render geometry. Pre-built backends for OpenGL 2/3, Vulkan, DirectX 12, and SDL are included.
+  </Step>
+  <Step title="Initialize and load a document">
+    Call `Rml::Initialise()`, create a context with `Rml::CreateContext()`, load fonts, then call `context->LoadDocument("my_ui.rml")`. 
+  </Step>
+  <Step title="Drive the update loop">
+    Call `context->Update()` and `context->Render()` each frame. Submit input events with `ProcessMouseMove()`, `ProcessKeyDown()`, and similar methods.
+  </Step>
+</Steps>
+
+## Supported backends
+
+RmlUi ships with ready-made renderer and platform implementations so you can get started without writing a custom render interface.
+
+| Renderer | Transforms | Clip masks | Filters | Shaders |
+|----------|:----------:|:----------:|:-------:|:-------:|
+| OpenGL 3 | ✔ | ✔ | ✔ | ✔ |
+| OpenGL 2 | ✔ | ✔ | — | — |
+| Vulkan   | ✔ | — | — | — |
+| DirectX 12 | ✔ | ✔ | ✔ | ✔ |
+| SDL GPU  | ✔ | — | — | — |
+| SDLrenderer | — | — | — | — |
+
+See the [backends guide](/guides/backends) for the full platform × renderer matrix.

@@ -1,0 +1,130 @@
+---
+title: "Backends: renderers and platforms for RmlUi"
+description: "Pre-built renderer and platform implementations that handle windowing, input, and drawing so you can integrate RmlUi with minimal boilerplate."
+---
+
+RmlUi separates the concerns of drawing and windowing into two independent abstraction layers. A **renderer** implements `Rml::RenderInterface` for a specific graphics API and turns RmlUi's vertices, indices, and draw commands into pixels on screen. A **platform** implements `Rml::SystemInterface` for a specific windowing library, feeding input events into RmlUi contexts. A **backend** combines one renderer and one platform into a ready-to-run sample harness — thin enough to understand in minutes, and intended to be copied and adapted rather than used verbatim.
+
+## Renderers
+
+The table below lists the available renderer implementations and the feature set each one supports.
+
+| Renderer | Basic rendering | Transforms | Clip masks | Filters | Shaders | Built-in image support |
+|---|:---:|:---:|:---:|:---:|:---:|---|
+| OpenGL 3 (GL3) * | ✔ | ✔ | ✔ | ✔ | ✔ | Uncompressed TGA |
+| OpenGL 2 (GL2) | ✔ | ✔ | ✔ | ✗ | ✗ | Uncompressed TGA |
+| Vulkan (VK) | ✔ | ✔ | ✗ | ✗ | ✗ | Uncompressed TGA |
+| SDL GPU | ✔ | ✔ | ✗ | ✗ | ✗ | SDL_image |
+| SDLrenderer | ✔ | ✗ | ✗ | ✗ | ✗ | SDL_image |
+| DirectX 12 | ✔ | ✔ | ✔ | ✔ | ✔ | Uncompressed TGA |
+
+<Note>
+  OpenGL 3 is the reference implementation. It is the most complete renderer and the one recommended for new projects that target OpenGL.
+</Note>
+
+**Basic rendering** — renders geometry with colors, textures, and rectangular scissor clipping. Sufficient for simple 2D layouts.\
+**Transforms** — enables the `transform` and `perspective` RCSS properties.\
+**Clip masks** — correct clipping for transformed elements and elements with `border-radius`.\
+**Filters** — supports `filter` and `backdrop-filter` with all CSS filter functions (blur, drop-shadow, etc.).\
+**Shaders** — supports built-in decorators that require shaders (`linear-gradient`, `radial-gradient`, etc.) and advanced features such as render-to-texture, `box-shadow`, and `mask-image`.\
+**Built-in image support** — formats supported natively; extend the render interface to add your own.
+
+## Platforms
+
+| Platform | Basic windowing | Clipboard | High DPI | Touch | Notes |
+|---|:---:|:---:|:---:|:---:|---|
+| Win32 | ✔ | ✔ | ✔ | ✗ | High DPI on Windows 10 and newer only |
+| X11 | ✔ | ✔ | ✗ | ✗ | |
+| SFML | ✔ | ⚠ | ✗ | ✗ | Supports SFML 2 and 3; clipboard has Unicode issues |
+| GLFW | ✔ | ✔ | ✔ | ✗ | |
+| SDL | ✔ | ✔ | ✔ | ✔ | Supports SDL 2 and 3; High DPI on SDL 3 only |
+
+**Basic windowing** — opens a window, reacts to resize events, and submits input to RmlUi contexts.\
+**Clipboard** — reads from and writes to the system clipboard.\
+**High DPI** — adjusts the RmlUi dp-ratio from the monitor DPI and reacts to DPI changes.\
+**Touch** — processes touch events, drag, and inertial scrolling.
+
+## Backend matrix
+
+Use the table below to find the backend name for your combination of platform and renderer. Pass that name to the `RMLUI_BACKEND` CMake option.
+
+| Platform \ Renderer | OpenGL 2 | OpenGL 3 | Vulkan | SDL GPU | SDLrenderer | DirectX 12 |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| Win32 | `Win32_GL2` | | `Win32_VK` | | | `Win32_DX12` |
+| X11 | `X11_GL2` | | | | | |
+| SFML | `SFML_GL2` | | | | | |
+| GLFW | `GLFW_GL2` | `GLFW_GL3` | `GLFW_VK` | | | `GLFW_DX12` |
+| SDL ¹ | `SDL_GL2` | `SDL_GL3` ² | `SDL_VK` | `SDL_GPU` | `SDL_SDLrenderer` | `SDL_DX12` |
+
+¹ SDL backends extend their respective renderers to provide image support based on SDL_image.\
+² Supports Emscripten compilation target.
+
+## Using a pre-built backend
+
+The renderers and platforms in the `Backends/` directory are designed to be reused as-is in your own project without modification. Copy the files for your chosen renderer and platform into your source tree and link them alongside your application.
+
+The thin `Backend` namespace defined in [`Backends/RmlUi_Backend.h`](https://github.com/mikke89/RmlUi/blob/master/Backends/RmlUi_Backend.h) provides the minimal interface used by the sample applications. It is a convenient starting point, but you are expected to adapt it to your own main loop rather than use it verbatim.
+
+```cpp
+#include "RmlUi_Backend.h"
+#include <RmlUi/Core.h>
+
+int main()
+{
+    // Open a window and initialise the renderer and system interfaces.
+    if (!Backend::Initialize("My Application", 1280, 720, /*allow_resize=*/true))
+        return 1;
+
+    // Install the interfaces and start RmlUi.
+    Rml::SetSystemInterface(Backend::GetSystemInterface());
+    Rml::SetRenderInterface(Backend::GetRenderInterface());
+    Rml::Initialise();
+
+    Rml::Context* context = Rml::CreateContext("main", Rml::Vector2i(1280, 720));
+    Rml::LoadFontFace("assets/LatoLatin-Regular.ttf");
+    Rml::ElementDocument* document = context->LoadDocument("assets/demo.rml");
+    document->Show();
+
+    // Main loop.
+    while (Backend::ProcessEvents(context))
+    {
+        Backend::BeginFrame();   // prepare render state
+        context->Update();
+        context->Render();
+        Backend::PresentFrame(); // swap / present
+    }
+
+    // Tear down in reverse order.
+    Rml::Shutdown();
+    Backend::Shutdown();
+    return 0;
+}
+```
+
+Call `Backend::BeginFrame()` before rendering the RmlUi context each frame, and `Backend::PresentFrame()` immediately after. These calls bracket RmlUi's render commands and map to whatever swap-chain or present mechanism the underlying graphics API requires.
+
+## Selecting a backend with CMake
+
+Set the `RMLUI_BACKEND` option to the backend name from the matrix above when configuring CMake.
+
+```bash
+cmake -B Build -S . \
+    -DRMLUI_BACKEND=GLFW_GL3 \
+    -DCMAKE_TOOLCHAIN_FILE="<path-to-vcpkg>/scripts/buildsystems/vcpkg.cmake"
+
+cmake --build Build
+```
+
+Replace `GLFW_GL3` with any backend name from the matrix. When building with vcpkg, install the required dependencies first — for example:
+
+```bash
+vcpkg install freetype glfw3
+```
+
+For SDL-based backends install `sdl2` or `sdl3` as appropriate. For the Vulkan backend, ensure the Vulkan SDK is available on your system.
+
+## Writing a custom render interface
+
+If none of the provided renderers fit your graphics pipeline, implement `Rml::RenderInterface` directly. The interface declares methods for compiling and rendering geometry, managing textures, setting clip regions and transforms, and handling render layers. See [Render interface](/api/render-interface) for the full method reference and guidance on how each method maps to typical GPU operations.
+
+The provided renderer implementations (e.g. `RmlUi_Renderer_GL3.h/.cpp`) are good starting points — study them to understand the expected call patterns before writing your own from scratch.

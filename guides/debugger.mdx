@@ -1,0 +1,119 @@
+---
+title: "Using the RmlUi visual debugger"
+description: "Inspect elements, view event logs, and examine data models at runtime using the built-in RmlUi debugger overlay without leaving your application."
+---
+
+The Debugger plugin provides a visual overlay that lets you inspect the element hierarchy, view logged events, and examine active data models while your application is running. It renders inside a normal RmlUi context so it requires no external tools — press **F8** at any time to toggle it on or off. The debugger is intended for development builds only and should not be shipped in production.
+
+<Note>
+  Only enable the debugger in debug or development builds. It adds its own documents to the target context and has a non-trivial rendering overhead.
+</Note>
+
+## CMake setup
+
+The debugger is built by default when building with samples. To enable it explicitly:
+
+```bash
+cmake -B Build -S . -DRMLUI_DEBUGGER=ON
+```
+
+Link the debugger library in your `CMakeLists.txt`:
+
+```cmake
+target_link_libraries(my_app PRIVATE RmlUi::Core RmlUi::Debugger)
+```
+
+## Enabling the debugger
+
+Call `Rml::Debugger::Initialise` with the context you want to attach the overlay to. Do this after `Rml::Initialise()` and after the target context has been created.
+
+```cpp
+#include <RmlUi/Core.h>
+#include <RmlUi/Debugger/Debugger.h>
+
+int main()
+{
+    Rml::SetRenderInterface(&my_render_interface);
+    Rml::SetSystemInterface(&my_system_interface);
+    Rml::Initialise();
+
+    Rml::Context* context = Rml::CreateContext("main", Rml::Vector2i(1280, 720));
+    Rml::LoadFontFace("assets/LatoLatin-Regular.ttf");
+
+    // Attach the debugger to the "main" context.
+    // The overlay renders inside this same context.
+    Rml::Debugger::Initialise(context);
+
+    Rml::ElementDocument* document = context->LoadDocument("assets/ui.rml");
+    document->Show();
+
+    bool running = true;
+    while (running)
+    {
+        // Forward F8 key presses to toggle the debugger.
+        // In a real application, do this inside your input handling.
+
+        context->Update();
+        context->Render();
+    }
+
+    // Debugger is shut down automatically by Rml::Shutdown().
+    Rml::Shutdown();
+    return 0;
+}
+```
+
+To switch the debugger to a different context at runtime, call `Rml::Debugger::SetContext`:
+
+```cpp
+// Move the debugger overlay to a different context.
+Rml::Debugger::SetContext(other_context);
+```
+
+To show or hide the debugger from code (for example, after detecting a specific key press in your input handler):
+
+```cpp
+// Show the debugger overlay.
+Rml::Debugger::SetVisible(true);
+
+// Hide it.
+Rml::Debugger::SetVisible(false);
+
+// Query current visibility.
+bool visible = Rml::Debugger::IsVisible();
+```
+
+## Debugger features
+
+The overlay consists of several panels that you can open independently from the debugger toolbar.
+
+**Element inspector** — hover over any element in the context to see its tag, id, class list, computed box dimensions, and all active RCSS properties. The inspector updates live as you hover.
+
+**Event log** — lists all events dispatched within the context in chronological order, including the event type, target element, and any relevant parameters. Useful for verifying that input events are reaching the correct elements.
+
+**Data model viewer** — displays the current state of all registered data models: the model name, bound variable names, and their current values. Refreshes every frame.
+
+**Element outlines** — draws colored bounding-box overlays on every element in the document tree, making layout issues such as overlapping or collapsed elements immediately visible.
+
+## Keyboard shortcuts
+
+| Key | Action |
+|---|---|
+| **F8** | Toggle the debugger overlay on / off |
+| **Hover** | Inspect the element under the cursor (while inspector panel is open) |
+
+<Note>
+  F8 is handled by the backend's `ProcessEvents` call in the sample applications. In your own application you must detect the F8 key press in your input handling code and call `Rml::Debugger::SetVisible` yourself.
+</Note>
+
+## Shutting down early
+
+The debugger shuts down automatically when `Rml::Shutdown()` is called. If you need to detach the debugger before shutdown — for example, to reinitialize it on a different context — call `Rml::Debugger::Shutdown` explicitly:
+
+```cpp
+// Detach and destroy the debugger.
+Rml::Debugger::Shutdown();
+
+// Re-attach to a different context.
+Rml::Debugger::Initialise(new_context);
+```

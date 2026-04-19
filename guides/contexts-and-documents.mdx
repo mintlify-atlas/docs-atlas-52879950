@@ -1,0 +1,248 @@
+---
+title: "Contexts and documents in RmlUi"
+description: "Learn how RmlUi contexts manage document rendering, input routing, and data models, and how to load, show, hide, and unload documents at runtime."
+---
+
+A `Rml::Context` is RmlUi's rendering surface. It owns the element tree for one logical viewport, routes input to the correct elements, drives animations, and owns data models. A `Rml::ElementDocument` is a parsed RML file that lives inside a context — you load one or more documents into a context, show and hide them independently, and control how they stack on screen. Multiple contexts can coexist in the same application, which lets you maintain separate HUD and menu layers or render to off-screen targets simultaneously.
+
+## What is a context?
+
+Every context has a name, a pixel size, and an optional density-independent pixel ratio. Create and destroy contexts through the global `Rml::CreateContext` and `Rml::RemoveContext` functions — never through the constructor directly.
+
+```cpp
+#include <RmlUi/Core.h>
+
+// Create a context named "main" at window resolution.
+Rml::Context* context = Rml::CreateContext(
+    "main",
+    Rml::Vector2i(1280, 720));
+
+// Adjust when the window is resized.
+context->SetDimensions(Rml::Vector2i(new_width, new_height));
+
+// Set the dp-ratio for HiDPI displays (default 1.0).
+context->SetDensityIndependentPixelRatio(2.0f); // 2× display
+
+// Drive the context every frame.
+context->Update();  // must be called before Render()
+context->Render();  // emits draw commands through your RenderInterface
+
+// Destroy a context and all its documents.
+Rml::RemoveContext("main");
+```
+
+<Note>
+  `Update()` must always be called before `Render()`. Call it after submitting all input events and after making any element changes for that frame.
+</Note>
+
+### Multiple contexts
+
+There is no limit on the number of simultaneous contexts. A common pattern is one context for the HUD (always visible) and a second for modal menus. Each context receives input independently and maintains its own focus state.
+
+```cpp
+Rml::Context* hud     = Rml::CreateContext("hud",  Rml::Vector2i(w, h));
+Rml::Context* menu    = Rml::CreateContext("menu", Rml::Vector2i(w, h));
+
+// Each frame, drive both contexts.
+hud->Update();
+menu->Update();
+hud->Render();
+menu->Render();
+```
+
+## Loading documents
+
+A context provides four ways to obtain a document. The most common is `LoadDocument`, which reads an RML file through the registered file interface.
+
+```cpp
+// Load from a file path (resolved by the file interface).
+Rml::ElementDocument* doc = context->LoadDocument("assets/menu.rml");
+if (!doc)
+{
+    // LoadDocument returns nullptr on parse failure.
+    return;
+}
+
+// Make the document visible.
+doc->Show();
+
+// Load from a UTF-8 string in memory (useful for generated or embedded UI).
+const Rml::String rml_source = R"(
+<rml>
+  <head><title>Dynamic</title></head>
+  <body><p>Hello from memory!</p></body>
+</rml>
+)";
+Rml::ElementDocument* dynamic = context->LoadDocumentFromMemory(
+    rml_source,
+    "dynamic://generated");  // source_url is used in log messages
+dynamic->Show();
+
+// Create a completely empty document programmatically.
+Rml::ElementDocument* blank = context->CreateDocument();
+blank->SetInnerRML("<p>Built in C++.</p>");
+blank->Show();
+```
+
+### Showing, hiding, and closing
+
+`Show()` accepts optional flags that control modal state, focus, and scroll behaviour.
+
+```cpp
+// Show as a modal dialog — other documents cannot receive focus.
+doc->Show(Rml::ModalFlag::Modal, Rml::FocusFlag::Auto);
+
+// Show without stealing focus (useful for non-interactive overlays).
+doc->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+
+// Hide a document without unloading it.
+doc->Hide();
+
+// Close (unload) a document. Destruction is deferred until the next Update().
+doc->Close();
+
+// Unload all documents in the context at once.
+context->UnloadAllDocuments();
+```
+
+<Tabs>
+  <Tab title="ModalFlag values">
+    | Value | Behaviour |
+    |---|---|
+    | `ModalFlag::None` | Remove modal state. Other documents can be focused. |
+    | `ModalFlag::Modal` | Block focus on all other documents. |
+    | `ModalFlag::Keep` | Leave the modal state unchanged from its current value. |
+  </Tab>
+  <Tab title="FocusFlag values">
+    | Value | Behaviour |
+    |---|---|
+    | `FocusFlag::None` | No focus change. |
+    | `FocusFlag::Document` | Focus the document root element. |
+    | `FocusFlag::Keep` | Restore the element that had focus last time the document was shown. |
+    | `FocusFlag::Auto` | Focus the first element with `autofocus`, or the document root. |
+  </Tab>
+</Tabs>
+
+### Accessing loaded documents
+
+```cpp
+// Get a document by its RML id attribute.
+Rml::ElementDocument* settings = context->GetDocument("settings");
+
+// Get a document by position in the stack (0 = back).
+Rml::ElementDocument* first = context->GetDocument(0);
+
+// Count how many documents are loaded.
+int count = context->GetNumDocuments();
+```
+
+## Document focus and stacking
+
+Documents are stacked in the order they were loaded. Use the stacking helpers to reorder them at runtime.
+
+```cpp
+// Bring a document to the front of the render stack.
+context->PullDocumentToFront(doc);
+
+// Send a document to the back of the render stack.
+context->PushDocumentToBack(doc);
+
+// Equivalent convenience methods on the document itself.
+doc->PullToFront();
+doc->PushToBack();
+
+// Remove a document from the focus history and pass focus to the
+// document that previously had focus.
+context->UnfocusDocument(doc);
+```
+
+<Tip>
+  Use `PullDocumentToFront` when a pop-up document needs to appear above all other content. Pair it with `UnfocusDocument` when dismissing the pop-up to smoothly restore focus to the underlying document.
+</Tip>
+
+## On-demand rendering
+
+For applications that need to save CPU and GPU power when the UI is idle (such as desktop tools or strategy games), RmlUi exposes a cooperative on-demand update API.
+
+```cpp
+// Inside your main loop, ask the context how long it can sleep.
+double delay = context->GetNextUpdateDelay();
+
+if (delay > 0.0)
+{
+    // Sleep for up to `delay` seconds, but wake on user input.
+    WaitForInputOrTimeout(delay);
+}
+
+// If delay == 0, an animation is playing — render as fast as possible.
+// If delay == std::numeric_limits<double>::infinity(), no update is needed
+// until user input arrives.
+
+context->Update();
+context->Render();
+```
+
+Elements and the application code can request an update at a specific time by calling `RequestNextUpdate`. The context stores the minimum requested delay and returns it via `GetNextUpdateDelay`.
+
+```cpp
+// Request that Update() is called in no more than 0.5 seconds.
+context->RequestNextUpdate(0.5);
+
+// Request an immediate update (e.g., when starting an animation).
+context->RequestNextUpdate(0.0);
+```
+
+## Media themes
+
+Contexts support named themes that integrate with RCSS `@media` queries. A common use case is switching between dark and light colour schemes.
+
+```cpp
+// Activate the "dark" theme.
+context->ActivateTheme("dark", true);
+
+// Check if a theme is currently active.
+bool is_dark = context->IsThemeActive("dark");
+
+// Deactivate a theme.
+context->ActivateTheme("dark", false);
+```
+
+In your RCSS file, respond to the theme with a media query:
+
+```css
+/* Default (light) styles */
+body { background-color: #ffffff; color: #111111; }
+
+/* Dark theme overrides */
+@media (theme: dark) {
+    body { background-color: #1a1a1a; color: #eeeeee; }
+}
+```
+
+<AccordionGroup>
+  <Accordion title="Querying hover and focus elements">
+    The context exposes convenience accessors for the currently hovered and focused elements, which is useful for debugging or custom tooltip logic.
+
+    ```cpp
+    // The element currently under the mouse cursor.
+    Rml::Element* hovered = context->GetHoverElement();
+
+    // The element that currently has keyboard focus.
+    Rml::Element* focused = context->GetFocusElement();
+
+    // The element at a specific screen-space point.
+    Rml::Element* at_point = context->GetElementAtPoint(Rml::Vector2f(100, 200));
+    ```
+  </Accordion>
+  <Accordion title="Smooth scrolling behaviour">
+    You can configure the default scroll behaviour globally for a context. This controls both mouse-wheel scrolling and programmatic `ScrollIntoView` calls.
+
+    ```cpp
+    // Enable smooth scrolling at 1× speed (default is instant).
+    context->SetDefaultScrollBehavior(Rml::ScrollBehavior::Smooth, 1.0f);
+
+    // Disable smooth scrolling.
+    context->SetDefaultScrollBehavior(Rml::ScrollBehavior::Instant, 1.0f);
+    ```
+  </Accordion>
+</AccordionGroup>

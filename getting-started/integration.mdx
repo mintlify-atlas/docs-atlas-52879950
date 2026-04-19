@@ -1,0 +1,187 @@
+---
+title: "Integrating RmlUi into your project"
+description: "Connect RmlUi to your C++ application in five steps: link the library, implement interfaces, initialize, load documents, and drive the render loop."
+---
+
+Integrating RmlUi into a C++ application comes down to five steps: link the library, implement the render interface, initialize RmlUi with your interfaces, create a context and load a document, then call into the context each frame. The sections below walk through each step with working code.
+
+<Steps>
+  <Step title="Link the library">
+    Add `RmlUi::Core` as a link dependency in your `CMakeLists.txt`. The optional `RmlUi::Debugger` target adds a runtime visual debugging panel.
+
+    ```cmake
+    find_package(RmlUi REQUIRED)
+
+    target_link_libraries(my_app
+      PRIVATE
+        RmlUi::Core
+        RmlUi::Debugger   # optional — remove if you don't need the debugger
+    )
+    ```
+
+    If you installed RmlUi via vcpkg, pass the toolchain file to CMake and `find_package` will locate RmlUi automatically. If you used `FetchContent` or `add_subdirectory`, the targets are already available without `find_package`.
+  </Step>
+
+  <Step title="Implement the render interface">
+    RmlUi has no built-in renderer. You must subclass `Rml::RenderInterface` and implement eight required methods. RmlUi calls these methods to compile geometry, render it, manage textures, and control scissoring.
+
+    ```cpp
+    #include <RmlUi/Core.h>
+
+    class MyRenderInterface : public Rml::RenderInterface
+    {
+    public:
+        // --- Geometry ---
+
+        // Called once per unique piece of geometry. Upload vertex/index data
+        // to the GPU and return a handle you can use to identify it later.
+        Rml::CompiledGeometryHandle CompileGeometry(
+            Rml::Span<const Rml::Vertex> vertices,
+            Rml::Span<const int> indices) override;
+
+        // Called each frame to draw previously compiled geometry.
+        void RenderGeometry(
+            Rml::CompiledGeometryHandle geometry,
+            Rml::Vector2f translation,
+            Rml::TextureHandle texture) override;
+
+        // Called when RmlUi no longer needs the compiled geometry.
+        void ReleaseGeometry(Rml::CompiledGeometryHandle geometry) override;
+
+        // --- Textures ---
+
+        // Load a texture from a file path and return a handle. Set the
+        // output dimensions so RmlUi can compute UV coordinates.
+        Rml::TextureHandle LoadTexture(
+            Rml::Vector2i& texture_dimensions,
+            const Rml::String& source) override;
+
+        // Generate a texture from raw RGBA pixel data in memory.
+        Rml::TextureHandle GenerateTexture(
+            Rml::Span<const Rml::byte> source,
+            Rml::Vector2i source_dimensions) override;
+
+        // Release a texture when RmlUi no longer needs it.
+        void ReleaseTexture(Rml::TextureHandle texture) override;
+
+        // --- Scissoring ---
+
+        // Enable or disable rectangular scissor clipping.
+        void EnableScissorRegion(bool enable) override;
+
+        // Set the scissor rectangle. All pixels outside this region
+        // should be discarded.
+        void SetScissorRegion(Rml::Rectanglei region) override;
+    };
+    ```
+
+    <Tip>
+      Advanced rendering features (transforms, clip masks, filters, shaders, render-to-texture) are exposed as additional `virtual` methods with default no-op implementations. Override them only when you want to support the corresponding RCSS properties.
+    </Tip>
+  </Step>
+
+  <Step title="Initialize RmlUi">
+    Before calling `Rml::Initialise()`, register your render interface. Optionally register a `SystemInterface` (for logging and clipboard) and a `FileInterface` (to redirect file I/O to your own virtual file system).
+
+    ```cpp
+    MyRenderInterface render_interface;
+
+    // Required: register your render interface before Initialise().
+    Rml::SetRenderInterface(&render_interface);
+
+    // Optional: register a custom system interface.
+    // Rml::SetSystemInterface(&my_system_interface);
+
+    // Optional: register a custom file interface.
+    // Rml::SetFileInterface(&my_file_interface);
+
+    // Initialize the library. Must be called after setting interfaces.
+    Rml::Initialise();
+    ```
+
+    <Warning>
+      All interface pointers must remain valid until after `Rml::Shutdown()` is called. RmlUi does not take ownership of these objects.
+    </Warning>
+  </Step>
+
+  <Step title="Create a context and load a document">
+    A `Rml::Context` represents one viewport. Create it with a name and dimensions, load at least one font face, then load and show your document.
+
+    ```cpp
+    // Create a context sized to your window.
+    Rml::Context* context = Rml::CreateContext(
+        "main",
+        Rml::Vector2i(window_width, window_height));
+
+    // Load font faces. The path is passed to the file interface.
+    Rml::LoadFontFace("LatoLatin-Regular.ttf");
+    // Fonts can be registered as fallback faces for unknown characters.
+    Rml::LoadFontFace("NotoEmoji-Regular.ttf", true);
+
+    // Optional: set up data bindings before loading the document.
+    struct AppData { bool show_text = true; Rml::String animal = "dog"; } my_data;
+    if (Rml::DataModelConstructor ctor = context->CreateDataModel("animals"))
+    {
+        ctor.Bind("show_text", &my_data.show_text);
+        ctor.Bind("animal",    &my_data.animal);
+    }
+
+    // Load the RML document and make it visible.
+    Rml::ElementDocument* document = context->LoadDocument("my_ui.rml");
+    document->Show();
+    ```
+
+    Resize the context when your window changes size by calling `context->SetDimensions(Rml::Vector2i(new_width, new_height))`.
+  </Step>
+
+  <Step title="Drive the update and render loop">
+    Each frame, submit input events, call `Update()` to process animations and data bindings, then call `Render()` to emit draw commands through your render interface.
+
+    ```cpp
+    while (!exit_application)
+    {
+        // Submit input events to the context.
+        if (mouse_moved)
+            context->ProcessMouseMove(mouse_x, mouse_y, 0);
+        if (mouse_button_down)
+            context->ProcessMouseButtonDown(0, 0); // 0 = left button
+        if (mouse_button_up)
+            context->ProcessMouseButtonUp(0, 0);
+        if (key_down)
+            context->ProcessKeyDown(key_identifier, modifier_state);
+
+        // Update: advance animations, process data binding changes,
+        // recompute layout for any modified elements.
+        context->Update();
+
+        // Clear your framebuffer, then let RmlUi emit draw commands.
+        context->Render();
+
+        // Present the frame (swap buffers, etc.).
+    }
+
+    // Shut down RmlUi before destroying your render interface.
+    Rml::Shutdown();
+    ```
+
+    Input methods return `false` when an element consumed the event, which you can use to decide whether to pass input on to your game logic.
+  </Step>
+</Steps>
+
+## Using a pre-built backend
+
+If you don't want to write your own `RenderInterface` from scratch, RmlUi ships with ready-made renderer and platform implementations for common APIs and windowing systems. Set the `RMLUI_BACKEND` CMake option to one of the supported values — for example `GLFW_GL3` or `SDL_GL3` — when building the library with `RMLUI_SAMPLES=ON`.
+
+The included backends split into:
+
+- **Renderer** — implements `RenderInterface` for a specific graphics API (OpenGL 3, OpenGL 2, Vulkan, DirectX 12, SDL GPU, SDLrenderer).
+- **Platform** — implements `SystemInterface` and input translation for a specific windowing library (GLFW, SDL, Win32, X11, SFML).
+- **Backend** — combines a renderer and platform into a minimal integration sample.
+
+The renderer and platform implementations are designed to be used directly in client projects. The backend wrappers are intentionally simple reference code meant to be copied and adapted as needed.
+
+See [Backends](/guides/backends) for the full renderer × platform matrix and integration details.
+
+<Tip>
+  The `Samples/` directory in the RmlUi repository contains working integration examples ranging from a minimal hello-world to a full-featured invaders game. Browse them for concrete examples of every feature covered in these docs.
+</Tip>

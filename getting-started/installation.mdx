@@ -1,0 +1,118 @@
+---
+title: "Installing RmlUi"
+description: "Install RmlUi via vcpkg, FetchContent, or build from source with CMake. Covers prerequisites, CMake options, and building the included samples."
+---
+
+RmlUi can be added to your project via the vcpkg package manager, CMake's `FetchContent` module, or by cloning and building from source. All three paths produce the same CMake targets (`RmlUi::Core`, `RmlUi::Debugger`, and `RmlUi::RmlUi`) that you link against in your own `CMakeLists.txt`.
+
+## Prerequisites
+
+Before building, make sure you have:
+
+- A C++17-compatible compiler (GCC, Clang, MSVC, or equivalent)
+- CMake 3.10 or later
+- [FreeType](https://www.freetype.org/) — required for the default font engine (can be replaced with a custom font engine interface)
+
+## Install RmlUi
+
+<Tabs>
+  <Tab title="vcpkg">
+    The simplest way to get RmlUi is via [vcpkg](https://vcpkg.io):
+
+    ```bash
+    vcpkg install rmlui
+    ```
+
+    Then pass the vcpkg toolchain file to CMake when configuring your project:
+
+    ```bash
+    cmake -B build -S . -DCMAKE_TOOLCHAIN_FILE="<path-to-vcpkg>/scripts/buildsystems/vcpkg.cmake"
+    ```
+
+    vcpkg handles the FreeType dependency automatically.
+  </Tab>
+  <Tab title="CMake (from source)">
+    Clone the repository and build with CMake:
+
+    ```bash
+    git clone https://github.com/mikke89/RmlUi.git
+    cd RmlUi
+    cmake -B Build -S .
+    cmake --build Build
+    cmake --install Build
+    ```
+
+    After installation, find the package in your own project:
+
+    ```cmake
+    find_package(RmlUi REQUIRED)
+    target_link_libraries(my_app PRIVATE RmlUi::Core)
+    ```
+  </Tab>
+  <Tab title="FetchContent">
+    Use CMake's built-in `FetchContent` module to download and build RmlUi as part of your own configure step:
+
+    ```cmake
+    include(FetchContent)
+
+    FetchContent_Declare(
+      RmlUi
+      GIT_REPOSITORY https://github.com/mikke89/RmlUi.git
+      GIT_TAG        6.3   # replace with the desired version tag
+    )
+
+    FetchContent_MakeAvailable(RmlUi)
+
+    target_link_libraries(my_app PRIVATE RmlUi::Core)
+    ```
+
+    <Note>
+      `FetchContent` downloads sources at configure time and builds them alongside your project. Set `FETCHCONTENT_UPDATES_DISCONNECTED=ON` in CI to avoid repeated network requests.
+    </Note>
+  </Tab>
+</Tabs>
+
+## CMake options
+
+The following CMake cache variables control what gets built. Pass them with `-D<OPTION>=<VALUE>` during configuration.
+
+| Option | Default | Description |
+|---|---|---|
+| `BUILD_SHARED_LIBS` | `ON` | Build shared (dynamic) libraries instead of static ones. |
+| `RMLUI_SAMPLES` | `OFF` | Build the included sample applications. |
+| `RMLUI_BACKEND` | `auto` | Backend to use for samples. See the backend matrix in the readme. |
+| `RMLUI_FONT_ENGINE` | `freetype` | Font engine. Set to `none` to build without any font engine. |
+| `RMLUI_LUA_BINDINGS` | `OFF` | Build the Lua scripting plugin. |
+| `RMLUI_LOTTIE_PLUGIN` | `OFF` | Enable the Lottie animation plugin (requires `rlottie`). |
+| `RMLUI_SVG_PLUGIN` | `OFF` | Enable the SVG image plugin (requires `lunasvg`). |
+| `RMLUI_THIRDPARTY_CONTAINERS` | `ON` | Use bundled third-party containers for improved performance. |
+| `RMLUI_MATRIX_ROW_MAJOR` | `OFF` | Use row-major matrices instead of the default column-major. |
+| `RMLUI_CUSTOM_RTTI` | `OFF` | Replace C++ RTTI with a custom implementation (disables `dynamic_cast`). |
+| `RMLUI_TRACY_PROFILING` | `OFF` | Enable Tracy profiler instrumentation. |
+
+## Building with samples
+
+To build RmlUi together with its sample applications, install the required dependencies via vcpkg and use the `samples` CMake preset:
+
+```bash
+vcpkg install freetype glfw3
+git clone https://github.com/mikke89/RmlUi.git
+cd RmlUi
+cmake -B Build -S . --preset samples -DRMLUI_BACKEND=GLFW_GL3 \
+  -DCMAKE_TOOLCHAIN_FILE="<path-to-vcpkg>/scripts/buildsystems/vcpkg.cmake"
+cmake --build Build
+```
+
+Replace `<path-to-vcpkg>` with the path to your vcpkg installation and `GLFW_GL3` with your preferred backend from the [backend matrix](/guides/backends).
+
+To build all samples including those with additional dependencies (Lua, SVG, Lottie, HarfBuzz), install the extra packages and use `--preset samples-all`:
+
+```bash
+vcpkg install freetype glfw3 lua lunasvg rlottie harfbuzz
+cmake -B Build -S . --preset samples-all -DRMLUI_BACKEND=GLFW_GL3 \
+  -DCMAKE_TOOLCHAIN_FILE="<path-to-vcpkg>/scripts/buildsystems/vcpkg.cmake"
+```
+
+<Note>
+  Pre-built Windows binaries are available on the [GitHub releases page](https://github.com/mikke89/RmlUi/releases/latest) if you want to try RmlUi without building from source.
+</Note>

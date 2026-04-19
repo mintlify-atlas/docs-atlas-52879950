@@ -1,0 +1,235 @@
+---
+title: "Data bindings (MVC) in RmlUi"
+description: "Sync C++ application data with your RML UI using RmlUi's model-view-controller data binding system. Covers models, variables, and data attributes."
+---
+
+RmlUi's data binding system lets you keep C++ application state and your RML user interface in sync without writing manual update code. You declare a named data model in C++, bind variables to it, then reference those variables in RML using `data-*` attributes and `{{ }}` text interpolation. When data changes, you mark the variable as dirty and the UI refreshes on the next `context->Update()` call.
+
+## Creating a data model
+
+<Steps>
+  <Step title="Define your data">
+    Declare the data you want to expose as a plain C++ struct or class with public members.
+
+    ```cpp
+    struct GameData {
+        bool show_score = true;
+        Rml::String player_name = "Player 1";
+        int score = 0;
+    } game_data;
+    ```
+  </Step>
+  <Step title="Create the model and bind variables">
+    Call `context->CreateDataModel("name")` to get a `DataModelConstructor`. Then call `Bind` for each variable you want to expose.
+
+    ```cpp
+    Rml::DataModelHandle model_handle;
+
+    if (Rml::DataModelConstructor constructor = context->CreateDataModel("game"))
+    {
+        constructor.Bind("show_score",   &game_data.show_score);
+        constructor.Bind("player_name",  &game_data.player_name);
+        constructor.Bind("score",        &game_data.score);
+
+        model_handle = constructor.GetModelHandle();
+    }
+    ```
+
+    `CreateDataModel` returns a `DataModelConstructor` that converts to `false` on failure, so wrapping it in an `if` is idiomatic.
+  </Step>
+  <Step title="Load the document">
+    Load and show the document after setting up the data model. The model must exist before the document that uses it is updated.
+
+    ```cpp
+    Rml::ElementDocument* document = context->LoadDocument("hud.rml");
+    document->Show();
+    ```
+  </Step>
+</Steps>
+
+<Note>
+  Data models are scoped to the context, not to individual documents. Any document loaded in the same context can use a model by setting `data-model="name"` on a containing element.
+</Note>
+
+## RML data attributes
+
+Bind the model to a subtree of elements by setting `data-model` on a root element, then use `data-*` attributes on descendants.
+
+| Attribute | Purpose |
+|---|---|
+| `data-model="name"` | Declares the root element of the named data model. |
+| `data-if="expr"` | Shows the element only when `expr` evaluates to truthy. Removes it from the DOM when falsy. |
+| `data-for="item : list"` | Repeats the element once for each entry in `list`. Access the current item with `item`. |
+| `data-value="var"` | Two-way binds an input's displayed value to `var`. Writes back to the model on change. |
+| `data-class-X="expr"` | Adds CSS class `X` to the element when `expr` is truthy. |
+| `data-style-X="expr"` | Sets inline style property `X` to the value of `expr`. |
+| `data-attr-X="expr"` | Sets attribute `X` to the value of `expr`. |
+| `{{ expr }}` | Text node interpolation — replaced with the evaluated expression at render time. |
+
+```xml
+<body data-model="game">
+    <!-- Conditional: only shown when show_score is true -->
+    <div data-if="show_score">
+        <p>Score: {{ score }}</p>
+    </div>
+
+    <!-- Text interpolation -->
+    <p>Player: {{ player_name }}</p>
+
+    <!-- Two-way input binding -->
+    <input type="text" data-value="player_name"/>
+
+    <!-- Repeat for each item in a list -->
+    <ul>
+        <li data-for="item : inventory">{{ item.name }} x{{ item.count }}</li>
+    </ul>
+
+    <!-- Dynamic class -->
+    <div data-class-highlighted="score > 100">High score!</div>
+
+    <!-- Dynamic attribute -->
+    <progress data-attr-value="score"/>
+</body>
+```
+
+## Dirtying variables
+
+RmlUi does not poll your data. After changing a bound variable in C++, you must tell the model which variables have changed so the UI knows to re-evaluate them.
+
+```cpp
+// Modify the application data.
+game_data.score += 10;
+game_data.show_score = true;
+
+// Mark the changed variables as dirty.
+model_handle.DirtyVariable("score");
+model_handle.DirtyVariable("show_score");
+
+// Or mark everything at once.
+model_handle.DirtyAllVariables();
+```
+
+The UI updates on the next `context->Update()` call. Only elements that depend on dirty variables are re-evaluated.
+
+| Method | Description |
+|---|---|
+| `DirtyVariable("name")` | Marks a single named variable as changed. |
+| `DirtyAllVariables()` | Marks all variables in the model as changed. |
+| `IsVariableDirty("name")` | Returns `true` if the variable is currently marked dirty. |
+
+## End-to-end example
+
+The following example is based on the `hello_world` pattern from the RmlUi readme. It shows a sentence that is conditionally displayed and includes a text field that lets the user edit the animal name in real time.
+
+**C++ (`main.cpp`)**
+
+```cpp
+#include <RmlUi/Core.h>
+
+struct ApplicationData {
+    bool show_text = true;
+    Rml::String animal = "dog";
+} my_data;
+
+// --- inside your initialisation code ---
+
+// Create data model and bind variables.
+Rml::DataModelHandle model_handle;
+if (Rml::DataModelConstructor constructor = context->CreateDataModel("animals"))
+{
+    constructor.Bind("show_text", &my_data.show_text);
+    constructor.Bind("animal",    &my_data.animal);
+    model_handle = constructor.GetModelHandle();
+}
+
+// Load the document.
+Rml::ElementDocument* document = context->LoadDocument("hello_world.rml");
+document->Show();
+
+// --- later, when data changes ---
+my_data.animal = "fox";
+model_handle.DirtyVariable("animal");
+```
+
+**RML (`hello_world.rml`)**
+
+```xml
+<rml>
+<head>
+    <title>Hello world</title>
+    <link type="text/rcss" href="window.rcss"/>
+</head>
+<body data-model="animals">
+    <h1>RmlUi</h1>
+    <p>Hello world!</p>
+    <p data-if="show_text">
+        The quick brown fox jumps over the lazy {{ animal }}.
+    </p>
+    <input type="text" data-value="animal"/>
+</body>
+</rml>
+```
+
+The `data-if="show_text"` attribute hides the paragraph when `show_text` is `false`. The `{{ animal }}` expression is replaced with the current value of `my_data.animal`. The `data-value="animal"` attribute on the input keeps the text field in sync: edits the user makes write back to `my_data.animal` automatically.
+
+## Registering complex types
+
+`Bind` handles all arithmetic types and `Rml::String` automatically. For structs, arrays, and other containers you must register the type first.
+
+```cpp
+struct Item {
+    Rml::String name;
+    int count = 0;
+};
+
+std::vector<Item> inventory = { {"Sword", 1}, {"Potion", 5} };
+
+if (Rml::DataModelConstructor constructor = context->CreateDataModel("shop"))
+{
+    // Register the struct and its members.
+    auto item_handle = constructor.RegisterStruct<Item>();
+    item_handle.RegisterMember("name",  &Item::name);
+    item_handle.RegisterMember("count", &Item::count);
+
+    // Register the container type.
+    constructor.RegisterArray<std::vector<Item>>();
+
+    // Bind the array variable.
+    constructor.Bind("inventory", &inventory);
+}
+```
+
+<Note>
+  Type registrations apply to the entire context, not just one model. Register each type once per context; registering the same type twice is an error.
+</Note>
+
+## Binding functions
+
+Use `BindFunc` to expose values computed at read time, or to intercept writes.
+
+```cpp
+constructor.BindFunc(
+    "formatted_score",
+    // getter: called when the UI reads the variable
+    [](Rml::Variant& out) {
+        out = "Score: " + std::to_string(game_data.score);
+    },
+    // setter: called when the UI writes the variable (optional)
+    nullptr
+);
+```
+
+Use `BindEventCallback` to respond to data events triggered from RML.
+
+```cpp
+constructor.BindEventCallback("reset_score",
+    [](Rml::DataModelHandle handle, Rml::Event& /*event*/, const Rml::VariantList& /*args*/) {
+        game_data.score = 0;
+        handle.DirtyVariable("score");
+    }
+);
+```
+
+```xml
+<button data-event-click="reset_score">Reset</button>
+```
